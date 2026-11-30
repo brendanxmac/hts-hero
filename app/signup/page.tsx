@@ -42,6 +42,7 @@ const subtitle = (reason: string | null, code: string | null) => {
     return `${saved} is saved. Create your free account to track it, and you'll land right on it. No credit card required.`;
   }
   if (reason === "black_friday") return "Create your free account to claim Black Friday's 40% off. You'll go straight to checkout with your plan.";
+  if (reason === "team") return "Create your free account with the email your invite went to, and you'll join your team right after.";
   return "100% free. No credit card required.";
 };
 
@@ -66,14 +67,21 @@ function SignUpContent() {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
 
-  // Signing up right after subscribing to tariff news: the address they just gave (DigestForm)
+  // Signing up right after subscribing to tariff news: the address they just gave (DigestForm). A
+  // team invite's link sends the address it went to (?email=)
   useEffect(() => {
+    const invited = searchParams.get("email");
+    if (invited) {
+      setEmail((now) => now || invited);
+      return;
+    }
     try {
       const saved = sessionStorage.getItem(SIGNUP_EMAIL_KEY);
       if (saved) setEmail((now) => now || saved);
     } catch {
       // Storage blocked: nothing to fill in
     }
+    // Once, on arrival
   }, []);
 
   // Every way in comes back through the auth callback, to where sign-up was headed

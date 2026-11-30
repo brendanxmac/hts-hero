@@ -1,5 +1,6 @@
 import { ALERT_TIERS, AUDIT_TIERS, REVERSE_TRIAL, TRACKER_TIERS, TRIAL_ALLOWANCE, trialLengthDays } from "@/components/pricing-calculator/lib/pricing";
 import { PricingPlan } from "@/types";
+import type { TeamInfo } from "./team";
 
 // What a visitor gets in Duty Guard, worked out the same way on the server (which
 // decides) and in the browser (which shows it). The rules are in PRICING.md: every account gets
@@ -46,6 +47,9 @@ export interface TrackerAccess {
   pastPlan?: PastPlan | null;
   // Set when the admin is previewing a trial stage (?trialPreview=): what's shown, not what's covered
   preview?: TrialPreview;
+  // The person's team, when they're on one (libs/tariff-tracker/team.ts): then the plan, trial and
+  // checks above are the team's
+  team?: TeamInfo | null;
 }
 
 export interface PastPlan {
@@ -154,12 +158,15 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // When an account's trial ends: its length (trialLengthDays: a week, two for older trials) after it started (its first real imports, or
 // the day existing accounts got a fresh trial, whichever is later); null until it starts
-export const trialEndsAt = (startedAt: string | null | undefined) => {
+// `override`: a later end the admin gave it (/admin/teams), which wins when it's later
+export const trialEndsAt = (startedAt: string | null | undefined, override?: string | null) => {
   const started = startedAt ? Date.parse(startedAt) : NaN;
   if (Number.isNaN(started)) return null;
   const fresh = Date.parse(`${REVERSE_TRIAL.freshStartOn}T00:00:00Z`);
   const from = Math.max(started, fresh);
-  return new Date(from + trialLengthDays(from) * DAY).toISOString();
+  const ends = from + trialLengthDays(from) * DAY;
+  const extended = override ? Date.parse(override) : NaN;
+  return new Date(Number.isNaN(extended) ? ends : Math.max(ends, extended)).toISOString();
 };
 
 // A trial's length in days, from when it started
@@ -183,17 +190,20 @@ export const trackerAccessFrom = ({
   activePlans,
   trialStartedAt,
   pastPlan = null,
+  trialEndsOverride = null,
   now = Date.now(),
 }: {
   usage: TrackerUsage;
   activePlans: PricingPlan[];
   // When the trial started (tracker_onboarding.trial_started_at); null until the first imports
   trialStartedAt?: string | null;
+  // A later trial end the admin gave the account or team
+  trialEndsOverride?: string | null;
   // The latest Duty Guard purchase, active or not
   pastPlan?: PastPlan | null;
   now?: number;
 }): TrackerAccess => {
-  const ends = trialEndsAt(trialStartedAt);
+  const ends = trialEndsAt(trialStartedAt, trialEndsOverride);
   const paid = OWNED_PLANS.filter((p) => activePlans.includes(p.plan)).pop();
   if (paid) return { kind: "paid", entitlements: entitlementsOf(paid), paidPlan: paid.plan, pairLimit: paid.maxPairs, usage, trialEndsAt: ends };
   if (ends === null || now < Date.parse(ends)) return { kind: "trial", entitlements: EVERYTHING, paidPlan: null, pairLimit: REVERSE_TRIAL.imports, usage, trialEndsAt: ends, pastPlan };

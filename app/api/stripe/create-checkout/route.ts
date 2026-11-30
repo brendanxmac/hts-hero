@@ -1,6 +1,7 @@
 import { createCheckout, StripePaymentMode } from "@/libs/stripe";
 import { createAdminClient, createClient } from "@/app/api/supabase/server";
-import { readTrackerAccess } from "@/libs/tariff-tracker/access";
+import { readTeamContext, readTrackerAccess } from "@/libs/tariff-tracker/access";
+import { canChangePlan, isRefusal } from "@/libs/tariff-tracker/team";
 import { NextRequest, NextResponse } from "next/server";
 import { PricingPlan } from "../../../../types";
 import { fetchUser, UserProfile } from "../../../../libs/supabase/user";
@@ -74,8 +75,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Sign in to choose a plan." }, { status: 401 });
     }
 
+    // On a team, the owner's plan covers everyone, and only the owner chooses it
+    if (isTrackerPlan(itemId)) {
+      const team = await readTeamContext(createAdminClient(), user.id);
+      // Buying is the owner's alone (the old owner after a handover manages theirs in Billing)
+      const allowed = team?.team.duty_guard_at ? canChangePlan({ owner_id: team.team.owner_id }, user.id) : null;
+      if (isRefusal(allowed)) return NextResponse.json({ error: allowed.message }, { status: 403 });
+    }
+
     // A second subscription would bill twice: a plan changes in the billing portal
-    if (isTrackerPlan(itemId) && (await readTrackerAccess(createAdminClient(), user.id)).kind === "paid") {
+    const access = isTrackerPlan(itemId) ? await readTrackerAccess(createAdminClient(), user.id) : null;
+    // A team still paid by its old owner (handed over): they manage it until it ends or they cancel
+    if (access?.kind === "paid" && access.team?.billedTo && !access.team.pays) {
+      return NextResponse.json(
+        { error: `Your team's plan is billed to ${access.team.billedTo}. They manage it in Billing; once they cancel and it ends, you can choose a plan.` },
+        { status: 409 }
+      );
+    }
+    if (access?.kind === "paid") {
       return NextResponse.json({ error: "You already have a plan. Change it in Billing." }, { status: 409 });
     }
 

@@ -210,6 +210,13 @@ export enum MixpanelEvent {
   DUTY_GUARD_BILLING_PORTAL_OPENED = "Duty Guard Billing Portal Opened",
   DUTY_GUARD_CHECKOUT_STARTED = "Duty Guard Checkout Started",
   DUTY_GUARD_CATALOG_SYNCED = "Duty Guard Catalog Synced",
+  /** Teams: the invite dialog opened (from: sidebar, home, team_tab), invites sent (created: the
+   *  first invite made the team), an invite accepted, someone leaving, and an admin's change */
+  DUTY_GUARD_TEAM_INVITE_OPENED = "Duty Guard Team Invite Opened",
+  DUTY_GUARD_TEAM_INVITES_SENT = "Duty Guard Team Invites Sent",
+  DUTY_GUARD_TEAM_JOINED = "Duty Guard Team Joined",
+  DUTY_GUARD_TEAM_LEFT = "Duty Guard Team Left",
+  DUTY_GUARD_TEAM_MEMBER_CHANGED = "Duty Guard Team Member Changed",
   DUTY_GUARD_ALERTS_SAVED = "Duty Guard Alerts Saved",
   /** "Add to Slack" in the Alerts tab: clicked, back from Slack connected, disconnected */
   DUTY_GUARD_SLACK_CONNECT_STARTED = "Duty Guard Slack Connect Started",

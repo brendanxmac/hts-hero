@@ -4,6 +4,7 @@ import { readAdjustments } from "../../components/tariff-tracker/adjustments"
 import { readCatalog, type CatalogItem } from "../../components/tariff-tracker/catalog"
 import type { TrackedProduct } from "../../components/tariff-tracker/report"
 import { trackedProducts } from "../tariff-tracker/snapshot"
+import { readTeamCatalogs, teamMemberships } from "../tariff-tracker/workspaceCatalogs"
 import { dutyOn, importImpacts, type ImpactUpdate } from "./impactOf"
 import type { MatchLevel } from "./match"
 
@@ -75,13 +76,16 @@ const saveImpacts = async (db: Db, userId: string, rows: ImpactRow[], updateIds?
 
 const CATALOG_PAGE = 200
 
-// Every account's impacts from the recent updates, or (updateIds) from just those updates
+// Every account's impacts from the recent updates, or (updateIds) from just those updates. People
+// on a team (with its workspace set up) get the team catalog's, each as their own rows, so alerts
+// go to each of them with their own settings; their own catalog is hidden while they're on it.
 export const refreshImpacts = async (
   db: Db,
   htsElements: HtsElement[],
   { deadline, onlyUserIds, updateIds }: { deadline: number; onlyUserIds?: string[]; updateIds?: string[] }
 ) => {
   const updates = await recentUpdates(db, { ids: updateIds })
+  const members = await teamMemberships(db, onlyUserIds)
   // Every catalog, a page at a time (a query returns at most 1,000 rows)
   const catalogs: { user_id: string; items: unknown; adjustments: unknown }[] = []
   for (let from = 0; ; from += CATALOG_PAGE) {
@@ -92,22 +96,37 @@ export const refreshImpacts = async (
     catalogs.push(...(data ?? []))
     if ((data ?? []).length < CATALOG_PAGE) break
   }
+  // Each team's catalog, for everyone on it
+  const byTeam = new Map<string, string[]>()
+  for (const [userId, m] of members) byTeam.set(m.teamId, [...(byTeam.get(m.teamId) ?? []), userId])
+  const teamCatalogs = await readTeamCatalogs(db, Array.from(byTeam.keys()))
+  const work: { userIds: string[]; items: unknown; adjustments: unknown }[] = [
+    ...catalogs.filter((c) => !members.has(c.user_id)).map((c) => ({ userIds: [c.user_id], items: c.items, adjustments: c.adjustments })),
+    // A team without a catalog yet: nothing (clears what its people had on their own)
+    ...Array.from(byTeam.entries()).map(([teamId, userIds]) => ({ userIds, items: teamCatalogs.get(teamId)?.items ?? [], adjustments: teamCatalogs.get(teamId)?.adjustments ?? {} })),
+  ]
+  // In one order with everyone else (by account), so a run cut short by its deadline doesn't always
+  // leave the teams out
+  const first = (c: { userIds: string[] }) => [...c.userIds].sort()[0] ?? ""
+  work.sort((a, b) => (first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0))
   let accounts = 0
   let impacts = 0
   let failed = 0
-  for (const c of catalogs) {
+  for (const c of work) {
     if (Date.now() > deadline) break
     try {
       const items = readCatalog(JSON.stringify(c.items)) ?? []
       const products = trackedProducts(items, readAdjustments(JSON.stringify(c.adjustments)), htsElements)
-      const rows = impactsFor(c.user_id, items, products, updates)
-      // Without updateIds the recent set replaces everything (older updates drop off)
-      await saveImpacts(db, c.user_id, rows, updateIds)
-      accounts++
-      impacts += rows.length
+      for (const userId of c.userIds) {
+        const rows = impactsFor(userId, items, products, updates)
+        // Without updateIds the recent set replaces everything (older updates drop off)
+        await saveImpacts(db, userId, rows, updateIds)
+        accounts++
+        impacts += rows.length
+      }
     } catch (e) {
       failed++
-      console.error(`Impacts for ${c.user_id}:`, e instanceof Error ? e.message : e)
+      console.error(`Impacts for ${c.userIds.join(", ")}:`, e instanceof Error ? e.message : e)
     }
   }
   return { updates: updates.length, accounts, impacts, failed }

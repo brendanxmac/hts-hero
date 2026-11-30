@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { HtsElement } from "../../interfaces/hts"
 import { htsCodeDigitsOnly } from "../hts-code"
 import { getUsImports } from "../us-imports-server"
-import { readTrackerAccess } from "./access"
+import { readScope, readTrackerAccess } from "./access"
+import { readTeamCatalogs, teamMemberships } from "./workspaceCatalogs"
 import { byDuty, checksLeft, savingsUnlocked } from "./plan"
 import { readAdjustments, type Adjustments } from "../../components/tariff-tracker/adjustments"
 import { readCatalog, realItems, type CatalogItem } from "../../components/tariff-tracker/catalog"
@@ -88,14 +89,21 @@ export const coveredKeys = (items: CatalogItem[], products: TrackedProduct[], li
 }
 
 export const computeSnapshot = async (db: Db, userId: string, htsElements: HtsElement[]): Promise<TrackerSnapshot | null> => {
-  const { data: catalog } = await db.from("tracker_catalogs").select("items, adjustments, updated_at").eq("user_id", userId).maybeSingle()
+  // The person's own catalog, or their team's (whose imports they work with)
+  const scope = await readScope(db, userId)
+  const { data: catalog } =
+    scope.kind === "team"
+      ? await db.from("tracker_team_catalogs").select("items, adjustments, updated_at").eq("team_id", scope.teamId).maybeSingle()
+      : await db.from("tracker_catalogs").select("items, adjustments, updated_at").eq("user_id", userId).maybeSingle()
   // Stored the way Duty Guard saves it (catalogSync.ts), read the way it reads it
   // The user's own imports: the example list isn't counted (onboarding emails quote these)
   const items = catalog ? realItems(readCatalog(JSON.stringify(catalog.items)) ?? []) : []
   const adjustments = catalog ? readAdjustments(JSON.stringify(catalog.adjustments)) : {}
   const [access, { data: opportunities }] = await Promise.all([
     readTrackerAccess(db, userId),
-    db.from("tracker_opportunities").select("product_key, kind, option_ref, status").eq("user_id", userId),
+    scope.kind === "team"
+      ? db.from("tracker_opportunities").select("product_key, kind, option_ref, status").eq("team_id", scope.teamId)
+      : db.from("tracker_opportunities").select("product_key, kind, option_ref, status").eq("user_id", userId).is("team_id", null),
   ])
 
   const products = trackedProducts(items, adjustments, htsElements)
@@ -173,13 +181,23 @@ export const computeSnapshot = async (db: Db, userId: string, htsElements: HtsEl
 export const refreshSnapshots = async (db: Db, htsElements: HtsElement[], { deadline, onlyUserIds }: { deadline: number; onlyUserIds?: string[] }) => {
   let query = db.from("tracker_catalogs").select("user_id, updated_at")
   if (onlyUserIds) query = query.in("user_id", onlyUserIds)
-  const { data: catalogs, error } = await query
+  const { data: own, error } = await query
   if (error) throw new Error(`Loading catalogs: ${error.message}`)
+  // People on a team: their team's catalog (their own is hidden while they're on it)
+  const members = await teamMemberships(db, onlyUserIds)
+  const teamCatalogs = await readTeamCatalogs(db, Array.from(new Set(Array.from(members.values()).map((m) => m.teamId))))
+  const catalogs = [
+    ...((own ?? []) as { user_id: string; updated_at: string }[]).filter((c) => !members.has(c.user_id)),
+    ...Array.from(members.entries()).flatMap(([user_id, m]) => {
+      const c = teamCatalogs.get(m.teamId)
+      return c ? [{ user_id, updated_at: c.updated_at as string }] : []
+    }),
+  ]
   const { data: existing } = await db.from("tracker_snapshots").select("user_id, computed_at, first_products_at, catalog_updated_at")
   const known = new Map((existing ?? []).map((s) => [s.user_id as string, s]))
   // A snapshot from today of an unchanged catalog doesn't need doing again
   const today = iso(new Date())
-  const todo = (catalogs ?? [])
+  const todo = catalogs
     .filter((c) => {
       const s = known.get(c.user_id)
       return !s || s.catalog_updated_at !== c.updated_at || s.computed_at.slice(0, 10) !== today

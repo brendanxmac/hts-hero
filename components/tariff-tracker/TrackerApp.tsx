@@ -23,6 +23,9 @@ import { EntriesProvider } from "./entries/EntriesContext";
 import { OpportunitiesProvider } from "./opportunities/OpportunitiesContext";
 import { rememberSection } from "./overview/seenSections";
 import { MixpanelEvent, trackEvent } from "@/libs/mixpanel";
+import { useTrackerAccess } from "./access/accessContext";
+import { InviteDialog } from "./team/InviteDialog";
+import { TeamLocked } from "./team/TeamNotices";
 
 // Duty Guard: one page, with a tab per section. A tab's code loads the first time it's
 // opened; after that it stays mounted (hidden while another tab is open), so switching back is
@@ -46,6 +49,7 @@ const Sourcing = dynamic(() => import("./sourcing/Sourcing").then((m) => m.Sourc
 const TariffChanges = dynamic(() => import("./changes/TariffChanges").then((m) => m.TariffChanges), { loading: PanelSkeleton });
 const SearchHts = dynamic(() => import("./search/SearchHts").then((m) => m.SearchHts), { loading: PanelSkeleton });
 const ExpertHelp = dynamic(() => import("./expert-help/ExpertHelp").then((m) => m.ExpertHelp), { loading: PanelSkeleton });
+const TeamPage = dynamic(() => import("./team/TeamPage").then((m) => m.TeamPage), { loading: PanelSkeleton });
 const TrackerCalculator = dynamic(
   () => import("./calculator/TrackerCalculator").then((m) => m.TrackerCalculator),
   { loading: PanelSkeleton }
@@ -53,6 +57,14 @@ const TrackerCalculator = dynamic(
 
 
 const BASE_TITLE = "Duty Guard | HTS Hero";
+
+// Someone on a team whose plan doesn't cover them sees none of the team's data: every section but
+// the Team tab (to see who's on it, or leave) shows why instead
+const Locked = ({ slug, children }: { slug: SectionSlug; children: ReactNode }) => {
+  const { workspace } = useTrackerAccess();
+  if (workspace?.kind === "locked" && slug !== "team" && slug !== "expert-help") return <TeamLocked />;
+  return <>{children}</>;
+};
 
 export const TrackerApp = () => {
   const searchParams = useSearchParams();
@@ -107,6 +119,7 @@ export const TrackerApp = () => {
     entries: () => <EntryAudit />,
     "expert-help": () => <ExpertHelp />,
     search: () => <SearchHts />,
+    team: () => <TeamPage />,
   };
   const panels = Object.fromEntries(
     Object.entries(built).filter(([slug]) => sectionBySlug(slug)?.ready)
@@ -224,8 +237,8 @@ export const TrackerApp = () => {
                           hidden={!active}
                           className="tt-enter"
                         >
-                          <SectionPage section={section} showHeader={!["overview", "catalog", "expert-help", "changes", "calculator", "sourcing", "entries"].includes(section.slug)}>
-                            {panel ? panel(active) : <PlannedSection section={section} />}
+                          <SectionPage section={section} showHeader={!["overview", "catalog", "expert-help", "changes", "calculator", "sourcing", "entries", "team"].includes(section.slug)}>
+                            <Locked slug={section.slug}>{panel ? panel(active) : <PlannedSection section={section} />}</Locked>
                           </SectionPage>
                         </div>
                       );
@@ -240,6 +253,8 @@ export const TrackerApp = () => {
                   {/* New accounts from the sign-up onboarding: Duty Guard onboarding, into the import flow */}
                   <TrackerOnboarding />
                   <TourTriggers />
+                  {/* Invite Your Team, from the sidebar, Home or the Team tab */}
+                  <InviteDialog />
                 </TrackerNavContext.Provider>
               </EntriesProvider>
             </AlertSettingsProvider>

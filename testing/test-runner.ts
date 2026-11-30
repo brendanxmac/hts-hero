@@ -19,8 +19,17 @@ export const describe = (name: string, fn: () => void) => {
   currentSuite = null
 }
 
-export const it = (name: string, fn: () => void) => {
+// Async tests (a returned promise) are awaited by printResults, one after another in the order
+// they were declared, so tests sharing a database never run at the same time
+const pending: { suite: TestSuite; name: string; run: () => Promise<void> }[] = []
+
+export const it = (name: string, fn: () => void | Promise<void>) => {
   if (!currentSuite) throw new Error("it() must be called inside describe()")
+  if (fn.constructor.name === "AsyncFunction") {
+    const suite = currentSuite
+    pending.push({ suite, name, run: fn as () => Promise<void> })
+    return
+  }
   try {
     fn()
     currentSuite.results.push({ name, passed: true })
@@ -30,6 +39,17 @@ export const it = (name: string, fn: () => void) => {
       passed: false,
       error: e.message || String(e),
     })
+  }
+}
+
+const runPending = async () => {
+  for (const t of pending.splice(0)) {
+    try {
+      await t.run()
+      t.suite.results.push({ name: t.name, passed: true })
+    } catch (e: any) {
+      t.suite.results.push({ name: t.name, passed: false, error: e?.message || String(e) })
+    }
   }
 }
 
@@ -112,7 +132,8 @@ export const expect = <T>(actual: T) => ({
   },
 })
 
-export const printResults = () => {
+export const printResults = async () => {
+  await runPending()
   let totalPassed = 0
   let totalFailed = 0
   const failures: { suite: string; test: string; error: string }[] = []

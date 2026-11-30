@@ -1,5 +1,6 @@
 "use client";
 
+import { InviteNudge } from "../team/TeamNotices";
 import { useMemo } from "react";
 import * as ui from "@/components/ui/styles";
 import { TableStandIn } from "@/components/ui/stand-ins";
@@ -160,6 +161,8 @@ export const Overview = () => {
       >
         <MetricTiles metrics={data.metrics} framed={false} />
       </SectionHeader>
+
+      <InviteNudge />
 
       <AttentionList />
 

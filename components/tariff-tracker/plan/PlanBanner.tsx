@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ClockIcon, SparklesIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import * as ui from "@/components/ui/styles";
+import { managesPlan } from "@/libs/tariff-tracker/team";
 import { useTrackerAccess } from "../access/accessContext";
 import { useUpgradeStats } from "../access/upgradeStats";
 import { useTracker } from "../TrackerContext";
@@ -24,6 +25,8 @@ export const PlanBanner = () => {
   // Signed out: no banner. The sidebar's "Save your imports" card is the one standing ask, and each
   // locked feature asks where it pays off (DESIGN_SYSTEM.md §15 "Color")
   if (!signedIn) return null;
+  // On a team, only its owner sees plans (the sidebar's team card says whose plan it is)
+  if (!managesPlan(access)) return null;
 
   // The trial's last days, and after it: what goes (or went), and the way to keep it
   const trial = trialState(access);

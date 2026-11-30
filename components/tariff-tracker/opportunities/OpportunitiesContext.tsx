@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useUser } from "@/contexts/UserContext";
+import toast from "react-hot-toast";
 import { createSupabaseClient } from "@/libs/supabase/client";
+import { useTrackerAccess } from "../access/accessContext";
+import { inWorkspace, rowOwner, VIEW_ONLY_MESSAGE } from "../workspace";
 import { MixpanelEvent, trackEvent } from "@/libs/mixpanel";
 import { SavingKind } from "../insights/savings";
 import { SavingOption } from "./options";
@@ -125,14 +127,16 @@ const fromEventRow = (r: EventRow): OpportunityEvent => ({
 });
 
 export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => {
-  const { user } = useUser();
-  const userId = user?.id ?? null;
+  // The person's own savings, or their team's (workspace.ts)
+  const { workspace } = useTrackerAccess();
+  const ws = workspace && workspace.kind !== "locked" ? workspace : null;
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [events, setEvents] = useState<OpportunityEvent[]>([]);
-  const [loading, setLoading] = useState(Boolean(userId));
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!userId) {
+    if (workspace === undefined) return;
+    if (!ws) {
       setOpportunities([]);
       setEvents([]);
       setLoading(false);
@@ -142,12 +146,10 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
     setLoading(true);
     const db = createSupabaseClient();
     Promise.all([
-      db.from("tracker_opportunities").select(COLUMNS).eq("user_id", userId).order("created_at", { ascending: true }),
-      db
-        .from("tracker_opportunity_events")
-        .select("id, opportunity_id, from_status, to_status, note, applied, created_at")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: true }),
+      inWorkspace(db.from("tracker_opportunities").select(COLUMNS), ws).order("created_at", { ascending: true }),
+      inWorkspace(db.from("tracker_opportunity_events").select("id, opportunity_id, from_status, to_status, note, applied, created_at"), ws).order("created_at", {
+        ascending: true,
+      }),
     ]).then(([opps, evs]) => {
       if (cancelled) return;
       if (opps.error) console.error("Error loading savings opportunities:", opps.error);
@@ -159,13 +161,15 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+    // The workspace object only changes when it's a different one
+  }, [workspace]);
 
   const logEvent = useCallback(
     async (opportunityId: string, fromStatus: OpportunityStatus | null, toStatus: OpportunityStatus, note: string | null, applied?: AppliedChange) => {
+      if (!ws) return;
       const { data, error } = await createSupabaseClient()
         .from("tracker_opportunity_events")
-        .insert({ opportunity_id: opportunityId, user_id: userId, from_status: fromStatus, to_status: toStatus, note, applied: applied ?? null })
+        .insert({ opportunity_id: opportunityId, ...rowOwner(ws), from_status: fromStatus, to_status: toStatus, note, applied: applied ?? null })
         .select("id, opportunity_id, from_status, to_status, note, applied, created_at")
         .single<EventRow>();
       if (error || !data) {
@@ -174,17 +178,21 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
       }
       setEvents((prev) => [...prev, fromEventRow(data)]);
     },
-    [userId]
+    [ws]
   );
 
   const track = useCallback(
     async (productKey: string, option: SavingOption, status: OpportunityStatus, rateBefore: number, note: string | null = null) => {
-      if (!userId) return null;
+      if (!ws) return null;
+      if (!ws.canEdit) {
+        toast.error(VIEW_ONLY_MESSAGE);
+        return null;
+      }
       const { data, error } = await createSupabaseClient()
         .from("tracker_opportunities")
         .upsert(
           {
-            user_id: userId,
+            ...rowOwner(ws),
             product_key: productKey,
             kind: option.kind,
             option_ref: option.ref,
@@ -195,7 +203,8 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
             usd_per_shipment: option.usd,
             note,
           },
-          { onConflict: "user_id,product_key,kind,option_ref" }
+          // One per owner: the person's own, or the team's (scope_key)
+          { onConflict: "scope_key,product_key,kind,option_ref" }
         )
         .select(COLUMNS)
         .single<Row>();
@@ -209,11 +218,15 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
       trackEvent(MixpanelEvent.DUTY_GUARD_OPPORTUNITY_CHANGED, { kind: option.kind, status, usd: Math.round(option.usd) });
       return saved;
     },
-    [userId, logEvent]
+    [ws, logEvent]
   );
 
   const setStatus = useCallback(
     async (opportunity: Opportunity, status: OpportunityStatus, note: string | null, applied?: AppliedChange) => {
+      if (ws && !ws.canEdit) {
+        toast.error(VIEW_ONLY_MESSAGE);
+        return false;
+      }
       const now = new Date().toISOString();
       const { data, error } = await createSupabaseClient()
         .from("tracker_opportunities")
@@ -231,7 +244,7 @@ export const OpportunitiesProvider = ({ children }: { children: ReactNode }) => 
       trackEvent(MixpanelEvent.DUTY_GUARD_OPPORTUNITY_CHANGED, { kind: saved.kind, status, usd: Math.round(saved.usdPerShipment) });
       return true;
     },
-    [logEvent]
+    [ws, logEvent]
   );
 
   const value = useMemo<OpportunitiesValue>(
