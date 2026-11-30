@@ -264,8 +264,8 @@ export const FeatureList = ({ items }: { items: Feature[] }) => (
 // What Duty Guard does, as feature tiles (the launch email). Same points as TRACKER_POINTS.
 export const TRACKER_FEATURES: Feature[] = [
   { title: "Entry Payment Audits", detail: "Every entry checked for duty over or underpaid duty.", mark: "✓", tone: "heads-up" },
-  { title: "Savings Detection", detail: "Trade programs and exemptions your imports may qualify for.", mark: "%", tone: "down" },
   { title: "Tariff Alerts", detail: "Know when a new tariff hits your imports, with the new rate included.", mark: "!", tone: "up" },
+  { title: "Savings Detection", detail: "Trade programs and exemptions your imports may qualify for.", mark: "%", tone: "down" },
   { title: "AD/CVD Alerts", detail: "A heads-up when antidumping or countervailing duties may apply.", mark: "§", tone: "brand" },
   { title: "Duty Rate Tracking", detail: "The current duty rate on every import, always up to date.", mark: "↗", tone: "neutral" },
 ]
