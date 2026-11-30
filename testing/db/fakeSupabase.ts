@@ -83,6 +83,9 @@ class Query implements PromiseLike<{ data: any; error: any; count?: number | nul
   eq(c: string, v: unknown) {
     return this.where(`${ident(c)} = ?`, [toParam(v)])
   }
+  ilike(c: string, v: string) {
+    return this.where(`${ident(c)} ILIKE ?`, [v])
+  }
   neq(c: string, v: unknown) {
     return this.where(`${ident(c)} <> ?`, [toParam(v)])
   }

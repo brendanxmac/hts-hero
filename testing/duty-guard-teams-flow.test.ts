@@ -6,6 +6,8 @@ import { canChangePlan, managesPlan } from "../libs/tariff-tracker/team"
 import { acceptInvite, changeMember, createTeam, extendTrial, invite, leaveTeam, readInvite, revokeInvite, setUpWorkspace, teamOverview } from "../libs/tariff-tracker/teamActions"
 import { PricingPlan } from "../types"
 import { forClassify, UserRole } from "../libs/supabase/user"
+import { adminAddPeople, adminChangeMember, adminCreateTeam, adminRenameTeam, adminResendInvite, adminRevokeInvite, adminSetUpWorkspace } from "../libs/tariff-tracker/adminTeamActions"
+import { loadAdminTeams } from "../libs/admin/teams"
 
 // Teams end to end: the server code (libs/tariff-tracker/access.ts, teamActions.ts) against the real
 // migrations in an in-memory Postgres. Each test builds its own people.
@@ -660,5 +662,151 @@ describe("Duty Guard teams flow: Classify, billing and abuse guards", () => {
     expect(canChangePlan(team, owner.id).ok).toBe(true)
     expect(canChangePlan(team, sam.id).ok).toBe(true)
     expect(managesPlan(old)).toBe(true)
+  })
+})
+
+describe("Duty Guard teams flow: the admin page makes and manages teams", () => {
+  const noSub = async (): Promise<null> => null
+
+  it("makes a team for someone with an account: they own it, their imports move in, it's not a Classify team", async () => {
+    const { pg, db, send, person } = await setup()
+    const owner = await person({ data: true })
+    const res = ok(await adminCreateTeam(db, { ownerEmail: owner.email.toUpperCase(), name: "Acme" }, send, noSub))
+    const [t] = await asService<{ name: string; owner_id: string; classify_team: boolean; duty_guard_at: string | null }>(pg, "SELECT name, owner_id, classify_team, duty_guard_at FROM teams WHERE id = $1", [res.teamId])
+    expect(t.name).toBe("Acme")
+    expect(t.owner_id).toBe(owner.id)
+    expect(t.classify_team).toBe(false)
+    expect(!!t.duty_guard_at).toBe(true)
+    expect((await asService(pg, "SELECT 1 FROM tracker_team_catalogs WHERE team_id = $1", [res.teamId])).length).toBe(1)
+    const access = await readTrackerAccess(db, owner.id)
+    expect(access.team?.role).toBe("owner")
+    expect(access.kind).toBe("trial")
+  })
+
+  it("isn't held to the plan: a team for someone whose trial ended", async () => {
+    const { db, send, person } = await setup()
+    const owner = await person({ trial: "ended" })
+    ok(await adminCreateTeam(db, { ownerEmail: owner.email }, send, noSub))
+    expect((await readTrackerAccess(db, owner.id)).team?.role).toBe("owner")
+  })
+
+  it("refuses an address with no account, or someone already on a team", async () => {
+    const { db, send, person } = await setup()
+    expect(refused(await adminCreateTeam(db, { ownerEmail: "nobody@acme.com" }, send, noSub))).toBe("no_account")
+    const owner = await person({ data: true })
+    ok(await adminCreateTeam(db, { ownerEmail: owner.email }, send, noSub))
+    expect(refused(await adminCreateTeam(db, { ownerEmail: owner.email }, send, noSub))).toBe("on_team")
+  })
+
+  it("adds people: accounts straight away, everyone else by invite; on another team or paying, not", async () => {
+    const { pg, db, sent, send, person } = await setup()
+    const owner = await person({ data: true })
+    const sam = await person({ trial: "none" })
+    const elsewhere = await person({ data: true })
+    const payer = await person({ plan: PricingPlan.DUTY_GUARD_PRO_25 })
+    ok(await adminCreateTeam(db, { ownerEmail: elsewhere.email }, send, noSub))
+    const res = ok(
+      await adminCreateTeam(db, { ownerEmail: owner.email, emails: [sam.email, "new@acme.com", elsewhere.email, payer.email, "not-an-email"], access: "view" }, send, noSub)
+    )
+    const status = Object.fromEntries(res.results.map((r) => [r.email, r.status]))
+    expect(status[sam.email]).toBe("added")
+    expect(status["new@acme.com"]).toBe("invited")
+    expect(status[elsewhere.email]).toBe("on_team")
+    expect(status[payer.email]).toBe("paying")
+    expect(status["not-an-email"]).toBe("invalid")
+    expect(sent.some((m) => m.email === "new@acme.com")).toBe(true)
+    expect(sent.some((m) => m.email === sam.email)).toBe(false)
+    const samAccess = await readTrackerAccess(db, sam.id)
+    expect(samAccess.team?.id).toBe(res.teamId)
+    expect(samAccess.team?.access).toBe("view")
+    // Adding again: already on it
+    const again = ok(await adminAddPeople(db, res.teamId, { emails: sam.email }, send, noSub))
+    expect(again.results[0].status).toBe("member")
+    void pg
+  })
+
+  it("past the plan's people: added anyway, and counted as not covered", async () => {
+    const { pg, db, send, person } = await setup()
+    const owner = await person({ data: true })
+    const made = ok(await adminCreateTeam(db, { ownerEmail: owner.email }, send, noSub))
+    // Trial over, a plan for 1 person
+    await asService(pg, "UPDATE teams SET trial_started_at = now() - interval '90 days' WHERE id = $1", [made.teamId])
+    await asService(pg, "INSERT INTO purchases (user_id, product_name, expires_at) VALUES ($1, $2, now() + interval '30 days')", [owner.id, PricingPlan.DUTY_GUARD_ESSENTIALS_10])
+    const kim = await person({ trial: "none" })
+    const res = ok(await adminAddPeople(db, made.teamId, { emails: kim.email }, send, noSub))
+    expect(res.results[0].status).toBe("added")
+    expect(res.uncovered).toBe(1)
+    expect((await readTrackerAccess(db, kim.id)).team?.covered).toBe(false)
+  })
+
+  it("changes roles and access, hands over, removes; the owner stays until handed over", async () => {
+    const { db, send, person } = await setup()
+    const owner = await person({ data: true })
+    const sam = await person({ trial: "none" })
+    const made = ok(await adminCreateTeam(db, { ownerEmail: owner.email, emails: sam.email }, send, noSub))
+    ok(await adminChangeMember(db, made.teamId, sam.id, "set_view"))
+    expect((await readTrackerAccess(db, sam.id)).team?.access).toBe("view")
+    ok(await adminChangeMember(db, made.teamId, sam.id, "make_admin"))
+    expect((await readTrackerAccess(db, sam.id)).team?.role).toBe("admin")
+    expect((await readTrackerAccess(db, sam.id)).team?.access).toBe("edit")
+    expect(refused(await adminChangeMember(db, made.teamId, sam.id, "set_view"))).toBe("admin_view")
+    expect(refused(await adminChangeMember(db, made.teamId, owner.id, "remove"))).toBe("owner")
+    ok(await adminChangeMember(db, made.teamId, sam.id, "transfer"))
+    expect((await readTrackerAccess(db, sam.id)).team?.role).toBe("owner")
+    expect((await readTrackerAccess(db, owner.id)).team?.role).toBe("admin")
+    ok(await adminChangeMember(db, made.teamId, owner.id, "remove"))
+    expect((await readTrackerAccess(db, owner.id)).team ?? null).toBe(null)
+    const other = await person()
+    expect(refused(await adminChangeMember(db, made.teamId, other.id, "remove"))).toBe("not_member")
+  })
+
+  it("renames, and looks after invites: resend gives a new link, withdraw closes it", async () => {
+    const { pg, db, sent, send, person, tokenFor } = await setup()
+    const owner = await person({ data: true })
+    const made = ok(await adminCreateTeam(db, { ownerEmail: owner.email, emails: "new@acme.com" }, send, noSub))
+    ok(await adminRenameTeam(db, made.teamId, "Acme <b>Imports</b> http://x.y"))
+    const [t] = await asService<{ name: string }>(pg, "SELECT name FROM teams WHERE id = $1", [made.teamId])
+    expect(t.name).toBe("Acme bImports/b")
+    const [inv] = await asService<{ id: string }>(pg, "SELECT id FROM team_invites WHERE team_id = $1", [made.teamId])
+    const first = tokenFor("new@acme.com")
+    ok(await adminResendInvite(db, made.teamId, inv.id, send))
+    expect(sent.filter((m) => m.email === "new@acme.com").length).toBe(2)
+    expect(tokenFor("new@acme.com") === first).toBe(false)
+    ok(await adminRevokeInvite(db, made.teamId, inv.id))
+    expect(refused(await adminRevokeInvite(db, made.teamId, inv.id))).toBe("not_found")
+  })
+
+  it("sets up a Classify team with the owner the admin picks; it stays a Classify team", async () => {
+    const { pg, db, person } = await setup()
+    const [{ id: teamId }] = await asService<{ id: string }>(pg, "INSERT INTO teams (name) VALUES ('Classify Co') RETURNING id")
+    const a = await person({ data: true })
+    const b = await person({ data: true, trial: "ended" })
+    await asService(pg, "UPDATE users SET team_id = $1 WHERE id = ANY($2::uuid[])", [teamId, [a.id, b.id]])
+    ok(await adminSetUpWorkspace(db, teamId, b.id))
+    const [t] = await asService<{ owner_id: string; classify_team: boolean }>(pg, "SELECT owner_id, classify_team FROM teams WHERE id = $1", [teamId])
+    expect(t.owner_id).toBe(b.id)
+    expect(t.classify_team).toBe(true)
+    expect((await readTrackerAccess(db, b.id)).team?.role).toBe("owner")
+    // a keeps their own imports
+    expect((await asService(pg, "SELECT 1 FROM tracker_catalogs WHERE user_id = $1", [a.id])).length).toBe(1)
+    expect(refused(await adminSetUpWorkspace(db, teamId, b.id))).toBe("set_up")
+  })
+
+  it("the page lists invites and who's on each team, owner first", async () => {
+    const { db, send, person } = await setup()
+    const owner = await person({ data: true })
+    const sam = await person({ trial: "none" })
+    const made = ok(await adminCreateTeam(db, { ownerEmail: owner.email, emails: [sam.email, "new@acme.com"] }, send, noSub))
+    const team = (await loadAdminTeams(db)).find((t) => t.id === made.teamId)!
+    expect(team.members.map((m) => m.role)).toEqual(["owner", "member"])
+    expect(team.invites.map((i) => i.email)).toEqual(["new@acme.com"])
+    expect(team.invites[0].expired).toBe(false)
+  })
+
+  it("finds the owner by their exact address: _ and % aren't wildcards", async () => {
+    const { pg, db, send, person } = await setup()
+    const other = await person()
+    await asService(pg, "UPDATE users SET email = 'johnXdoe@acme.com' WHERE id = $1", [other.id])
+    expect(refused(await adminCreateTeam(db, { ownerEmail: "john_doe@acme.com" }, send, noSub))).toBe("no_account")
   })
 })

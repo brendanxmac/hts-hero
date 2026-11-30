@@ -38,21 +38,21 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // users.role kept for the site's own admins: never changed by joining or leaving a team
 const SITE_ROLES = ["superAdmin", "importer"];
-const roleAfter = (current: string | null, next: "user" | "admin") => (SITE_ROLES.includes(current ?? "") ? current : next);
+export const roleAfter = (current: string | null, next: "user" | "admin") => (SITE_ROLES.includes(current ?? "") ? current : next);
 
-const must = <T>(res: { data: T; error: { message: string } | null }, what: string): T => {
+export const must = <T>(res: { data: T; error: { message: string } | null }, what: string): T => {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
   return res.data;
 };
 
-const logEvent = async (db: Db, teamId: string, kind: string, actorId: string | null, subjectId: string | null = null, details: Record<string, unknown> | null = null) => {
+export const logEvent = async (db: Db, teamId: string, kind: string, actorId: string | null, subjectId: string | null = null, details: Record<string, unknown> | null = null) => {
   const { error } = await db.from("team_events").insert({ team_id: teamId, actor_id: actorId, subject_id: subjectId, kind, details });
   if (error) console.error(`Logging team event ${kind}:`, error.message);
 };
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 320;
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 320;
 
 export const normalizeEmails = (raw: string[] | string) =>
   Array.from(
@@ -75,7 +75,7 @@ export const defaultTeamName = (email: string | null, name: string | null) => {
   return first ? `${first}'s Team` : "My Team";
 };
 
-const readProfile = async (db: Db, userId: string) =>
+export const readProfile = async (db: Db, userId: string) =>
   must(
     await db.from("users").select("id, email, name, role, team_id, team_access, team_joined_at, created_at, stripe_customer_id").eq("id", userId).maybeSingle(),
     "Loading the profile"
@@ -84,7 +84,7 @@ const readProfile = async (db: Db, userId: string) =>
 // Brings someone's own Duty Guard data into the team: their catalog, entry audits, savings and their
 // history, and the checks they'd spent. Used when they create the team (or set up a Classify team's
 // workspace); people who join later keep theirs apart.
-const moveIntoTeam = async (db: Db, userId: string, teamId: string) => {
+export const moveIntoTeam = async (db: Db, userId: string, teamId: string) => {
   const catalog = must(await db.from("tracker_catalogs").select("items, adjustments").eq("user_id", userId).maybeSingle(), "Loading their catalog") as {
     items: unknown;
     adjustments: unknown;
@@ -180,12 +180,43 @@ export const setUpWorkspace = async (db: Db, userId: string): Promise<ActionResu
   return { ok: true, teamId: ctx.team.id };
 };
 
-const openInvites = async (db: Db, teamId: string, now = Date.now()) => {
+export const openInvites = async (db: Db, teamId: string, now = Date.now()) => {
   const rows = must(
     await db.from("team_invites").select("id, team_id, email, role, access, expires_at, accepted_at, revoked_at, created_at, invited_by").eq("team_id", teamId).is("accepted_at", null).is("revoked_at", null),
     "Loading invites"
   ) as (InviteRow & { created_at: string; invited_by: string | null })[];
   return rows.filter((i) => inviteOpen(i, now));
+};
+
+// One invite: a new link (renewing the open one, or closing an expired one first), recorded and
+// emailed. Returns the link's token. Used by admins of the team, and by the site admin.
+export const issueInvite = async (
+  db: Db,
+  m: { teamId: string; email: string; role: "user" | "admin"; access: TeamAccessLevel; invitedBy: string | null; existingId: string | null; teamName: string; inviterName: string },
+  send: (args: { email: string; token: string; teamName: string; inviterName: string; admin: boolean; viewOnly: boolean; expiresAt: string }) => Promise<void>
+) => {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY).toISOString();
+  if (m.existingId) {
+    must(
+      await db.from("team_invites").update({ token_hash: hashToken(token), expires_at: expiresAt, role: m.role, access: m.access, invited_by: m.invitedBy }).eq("id", m.existingId),
+      "Renewing an invite"
+    );
+  } else {
+    // An expired one still blocks the address in the open-invite index: it's closed first
+    must(await db.from("team_invites").update({ revoked_at: new Date().toISOString() }).eq("team_id", m.teamId).eq("email", m.email).is("accepted_at", null).is("revoked_at", null), "Closing an old invite");
+    must(
+      await db.from("team_invites").insert({ team_id: m.teamId, email: m.email, role: m.role, access: m.access, token_hash: hashToken(token), invited_by: m.invitedBy, expires_at: expiresAt }),
+      "Saving an invite"
+    );
+  }
+  await logEvent(db, m.teamId, m.existingId ? "invite_resent" : "invited", m.invitedBy, null, { email: m.email, role: m.role, access: m.access });
+  try {
+    await send({ email: m.email, token, teamName: m.teamName, inviterName: m.inviterName, admin: m.role === "admin", viewOnly: m.access === "view", expiresAt });
+  } catch (e) {
+    console.error("Sending a team invite:", e instanceof Error ? e.message : e);
+  }
+  return token;
 };
 
 export interface InviteOutcome {
@@ -260,28 +291,8 @@ export const invite = async (
       results.push({ email, status: "member" });
       continue;
     }
-    const token = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY).toISOString();
     const existing = open.find((i) => i.email === email);
-    if (existing) {
-      must(
-        await db.from("team_invites").update({ token_hash: hashToken(token), expires_at: expiresAt, role, access, invited_by: actorId }).eq("id", existing.id),
-        "Renewing an invite"
-      );
-    } else {
-      // An expired one still blocks the address in the open-invite index: it's closed first
-      must(await db.from("team_invites").update({ revoked_at: new Date().toISOString() }).eq("team_id", ctx.team.id).eq("email", email).is("accepted_at", null).is("revoked_at", null), "Closing an old invite");
-      must(
-        await db.from("team_invites").insert({ team_id: ctx.team.id, email, role, access, token_hash: hashToken(token), invited_by: actorId, expires_at: expiresAt }),
-        "Saving an invite"
-      );
-    }
-    await logEvent(db, ctx.team.id, existing ? "invite_resent" : "invited", actorId, null, { email, role, access });
-    try {
-      await send({ email, token, teamName, inviterName, admin: role === "admin", viewOnly: access === "view", expiresAt });
-    } catch (e) {
-      console.error("Sending a team invite:", e instanceof Error ? e.message : e);
-    }
+    const token = await issueInvite(db, { teamId: ctx.team.id, email, role, access, invitedBy: actorId, existingId: existing?.id ?? null, teamName, inviterName }, send);
     results.push({ email, status: existing ? "resent" : "invited", ...(process.env.NODE_ENV !== "production" && { token }) });
   }
   return { ok: true, teamId: ctx.team.id, created, results };
@@ -322,7 +333,7 @@ export const readInvite = async (db: Db, token: string) => {
 
 // Whether someone pays for their own Duty Guard plan, and whether it'll renew. `subscription` reads
 // Stripe (passed in: the routes ask Stripe, tests don't).
-const payingStatus = async (
+export const payingStatus = async (
   db: Db,
   userId: string,
   subscription: (customerId: string) => Promise<{ cancelsAt: string | null } | null>
@@ -407,7 +418,7 @@ export const acceptInvite = async (
 const paysFor = async (db: Db, ctx: TeamContext, userId: string) =>
   (ctx.team.billing_user_id === userId || ctx.team.owner_id === userId) && (await hasActivePlan(db, userId));
 
-const offTeam = async (db: Db, member: TeamMemberRow) =>
+export const offTeam = async (db: Db, member: TeamMemberRow) =>
   must(
     await db.from("users").update({ team_id: null, role: roleAfter(member.role, "user"), team_access: "edit", team_joined_at: null }).eq("id", member.id),
     "Taking them off the team"

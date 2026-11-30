@@ -184,21 +184,31 @@ export const TeamPage = () => {
   const seats = plan.seats;
   const taken = members.length + invites.length;
 
-  // A team from Classify that hasn't set up Duty Guard yet
+  // A team from Classify that hasn't set up Duty Guard yet. Setting it up needs a trial or a paid
+  // plan (the admin's covers the team): without one, the way to a plan instead of a button that
+  // would only be refused.
   if (!team.workspace) {
+    const canSetUp = admin && teamsAvailable(access);
     return (
       <div className="flex flex-col gap-module">
         <SectionHeader section={TEAM} summary={`You're on ${team.name}. Its Duty Guard isn't set up yet, so everyone's imports are still their own.`} />
         <section className={`${tt.panel} ${tt.panelPad} flex flex-col gap-4`}>
           <h2 className={tt.title}>Share Duty Guard with {team.name}</h2>
           <p className={`${tt.body} m-0 max-w-2xl`}>
-            {admin
-              ? `Setting it up moves your imports, audits and savings into ${team.name}, and everyone on the team sees them. You become its owner, and your plan covers the team.`
-              : `Ask an admin of ${team.name} to set up Duty Guard for the team. Until then, your imports are your own.`}
+            {!admin
+              ? `Ask an admin of ${team.name} to set up Duty Guard for the team. Until then, your imports are your own.`
+              : canSetUp
+                ? `Setting it up moves your imports, audits and savings into ${team.name}, and everyone on the team sees them. You become its owner, and your plan covers the team.`
+                : `Teams come with the free trial and every paid plan, and your plan has ended. Choose a plan to set up Duty Guard for ${team.name}: your imports, audits and savings move into the team, and your plan covers it.`}
           </p>
-          {admin && (
+          {canSetUp && (
             <button type="button" className={`${ui.button({ variant: "primary" })} self-start`} onClick={() => void setUp()} disabled={busy === "setup"}>
               {busy === "setup" ? "Setting Up…" : `Set Up Duty Guard for ${team.name}`}
+            </button>
+          )}
+          {admin && !canSetUp && (
+            <button type="button" className={`${ui.button({ variant: "primary" })} self-start`} onClick={() => openUpgrade("plan")}>
+              See plans
             </button>
           )}
           <MemberList members={members} role={role} busy={busy} onChange={change} workspace={false} />
