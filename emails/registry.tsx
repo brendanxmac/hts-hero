@@ -2,6 +2,7 @@ import { ReactElement } from "react"
 import { render } from "@react-email/render"
 import DutyGuardLaunchEmail, { dutyGuardLaunchSubject, type DutyGuardLaunchEmailProps } from "./marketing/duty-guard/DutyGuardLaunchEmail"
 import WelcomeEmail, { welcomeSubject, type WelcomeEmailProps } from "./account/WelcomeEmail"
+import TeamInviteEmail, { teamInviteSubject, type TeamInviteEmailProps } from "./account/TeamInviteEmail"
 import PurchaseConfirmationEmail, { purchaseConfirmationSubject, type PurchaseConfirmationEmailProps } from "./account/PurchaseConfirmationEmail"
 import PlaybookEmail, { playbookSubject, type PlaybookEmailProps } from "./leads/PlaybookEmail"
 import AuditRequestReceivedEmail, { auditRequestReceivedSubject, type AuditRequestReceivedEmailProps } from "./leads/AuditRequestReceivedEmail"
@@ -120,6 +121,7 @@ export const TEMPLATES = {
   }),
   duty_guard_launch: template<DutyGuardLaunchEmailProps>({ subject: dutyGuardLaunchSubject, email: (p) => <DutyGuardLaunchEmail {...p} /> }),
   welcome: template<WelcomeEmailProps>({ subject: welcomeSubject, email: (p) => <WelcomeEmail {...p} /> }),
+  team_invite: template<TeamInviteEmailProps>({ subject: teamInviteSubject, email: (p) => <TeamInviteEmail {...p} /> }),
   watching: template<WatchingEmailProps>({ subject: watchingSubject, email: (p) => <WatchingEmail {...p} /> }),
   purchase_confirmation: template<PurchaseConfirmationEmailProps>({ subject: purchaseConfirmationSubject, email: (p) => <PurchaseConfirmationEmail {...p} /> }),
   playbook: template<PlaybookEmailProps>({ subject: playbookSubject, email: (p) => <PlaybookEmail {...p} /> }),

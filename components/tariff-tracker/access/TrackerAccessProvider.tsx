@@ -24,6 +24,7 @@ import { PREMIUM_FEATURES, PremiumFeature } from "./features";
 import { currentPath, signupHref } from "./signup";
 import { LimitDialog } from "./LimitDialog";
 import { UpgradeDialog } from "./UpgradeDialog";
+import { sameWorkspace, Workspace, workspaceFor } from "../workspace";
 
 // Loads the visitor's plan (from /api/tracker/access, which decides), spends the usage-based
 // trial's checks (through /api/tracker/checks, which enforces them) and owns the way up: the
@@ -115,11 +116,31 @@ export const TrackerAccessProvider = ({ children }: { children: ReactNode }) => 
       .catch((e: unknown) => console.error("Error refreshing Duty Guard access:", e));
   }, [userId, load]);
 
+  // Kept the same object while it's the same workspace, so a fresh plan doesn't reload the data
+  const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined);
+  useEffect(() => {
+    const next = workspaceFor(userId, access, loading || userLoading);
+    setWorkspace((prev) => (sameWorkspace(prev, next) ? prev : next));
+  }, [userId, access, loading, userLoading]);
+
+  // On every event: whether the account is on a team, and its role there
+  useEffect(() => {
+    if (!userId || loading || access.preview) return;
+    registerMixpanelSuperProperties({ on_team: Boolean(access.team?.workspace), team_role: access.team?.role ?? null });
+  }, [userId, loading, access]);
+
   const value: TrackerAccessValue = useMemo(() => {
     const signedIn = Boolean(userId);
     // Upgrade Opened is the plans dialog on screen; at the limit, the limit dialog comes first
     // (its "See plans" opens the plans)
     const openUpgrade = (feature: PremiumFeature, trigger: UpgradeTrigger = "user") => {
+      // On a team, the owner's plan covers everyone and only the owner changes it
+      const team = access.team;
+      if (team?.workspace && team.role !== "owner") {
+        toast(`${team.ownerName ? `${team.ownerName}, your team's owner,` : "Your team's owner"} manages the plan. Ask them to upgrade.`, { duration: 6000 });
+        trackEvent(MixpanelEvent.DUTY_GUARD_UPGRADE_OPENED, { feature, plan: access.kind, trigger, blocked: "team_member" });
+        return;
+      }
       setDialog({ feature, open: true });
       if (feature === "limit") trackEvent(MixpanelEvent.DUTY_GUARD_LIMIT_DIALOG_SHOWN, { plan: access.kind, pair_limit: access.pairLimit });
       else trackEvent(MixpanelEvent.DUTY_GUARD_UPGRADE_OPENED, { feature, plan: access.kind, trigger });
@@ -176,8 +197,9 @@ export const TrackerAccessProvider = ({ children }: { children: ReactNode }) => 
       },
       unlockLabel: !signedIn ? "Create a free account" : "See plans",
       refreshAccess,
+      workspace,
     };
-  }, [access, loading, userLoading, userId, user?.email, refreshAccess]);
+  }, [access, loading, userLoading, userId, user?.email, refreshAccess, workspace]);
 
   // Back from the calculator's sign-up for a Duty Guard feature (`trial=<feature>`): the trial is
   // already on, so say what it includes. `upgrade=<feature>` opens the plans for that feature,

@@ -29,6 +29,31 @@ export interface UserProfile {
   updated_at: string;
 }
 
+// Classify reads these profiles to tell who's on a team (unlimited classifications, shared
+// history, team admins). A team made from Duty Guard (teams.classify_team false) isn't a Classify
+// team, so for Classify, its people are on no team: making or joining one gives nobody Classify.
+// Classify teams, and teams from before Duty Guard's, read as always. Duty Guard reads membership
+// with the service role, not through these.
+type Client = ReturnType<typeof createSupabaseClient>;
+
+export const forClassify = async <T extends Pick<UserProfile, "team_id" | "role">>(supabase: Client, profiles: T[]): Promise<T[]> => {
+  const teamIds = Array.from(new Set(profiles.map((p) => p.team_id).filter((id): id is string => !!id)));
+  if (!teamIds.length) return profiles;
+  const { data, error } = await supabase.from("teams").select("id, classify_team").in("id", teamIds);
+  // Before the teams migration there's no column, and no Duty Guard teams: as before
+  if (error) return profiles;
+  const dutyGuardOnly = new Set((data ?? []).filter((t: { classify_team: boolean | null }) => t.classify_team === false).map((t: { id: string }) => t.id));
+  if (!dutyGuardOnly.size) return profiles;
+  return profiles.map((p) =>
+    p.team_id && dutyGuardOnly.has(p.team_id)
+      ? { ...p, team_id: undefined, role: p.role === UserRole.ADMIN ? UserRole.USER : p.role }
+      : p
+  );
+};
+
+const oneForClassify = async <T extends Pick<UserProfile, "team_id" | "role">>(supabase: Client, profile: T | null): Promise<T | null> =>
+  profile ? (await forClassify(supabase, [profile]))[0] : null;
+
 export const fetchUsersByTeam = async (
   teamId: string,
 ): Promise<UserProfile[]> => {
@@ -44,7 +69,8 @@ export const fetchUsersByTeam = async (
     throw new Error("Failed to fetch users by team");
   }
 
-  return data as UserProfile[];
+  // A Duty Guard team has no members as far as Classify knows
+  return (await forClassify(supabase, data as UserProfile[])).filter((u) => u.team_id === teamId);
 };
 
 export const fetchUsers = async (userIds: string[]): Promise<UserProfile[]> => {
@@ -59,7 +85,7 @@ export const fetchUsers = async (userIds: string[]): Promise<UserProfile[]> => {
     throw new Error("Failed to fetch users");
   }
 
-  return data as UserProfile[];
+  return forClassify(supabase, data as UserProfile[]);
 };
 
 export const fetchUserByStripeCustomerId = async (stripeCustomerId: string) => {
@@ -76,7 +102,7 @@ export const fetchUserByStripeCustomerId = async (stripeCustomerId: string) => {
     return null;
   }
 
-  return data;
+  return oneForClassify(supabase, data);
 };
 
 export const fetchUser = async (userId: string) => {
@@ -93,7 +119,7 @@ export const fetchUser = async (userId: string) => {
     return null;
   }
 
-  return data;
+  return oneForClassify(supabase, data);
 };
 
 export const fetchUserByEmail = async (
@@ -113,7 +139,7 @@ export const fetchUserByEmail = async (
     return null;
   }
 
-  return userProfile;
+  return oneForClassify(supabase, userProfile as UserProfile);
 };
 
 export const updateUserProfile = async (

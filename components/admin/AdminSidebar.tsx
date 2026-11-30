@@ -16,6 +16,7 @@ import {
   ScaleIcon,
   SparklesIcon,
   Squares2X2Icon,
+  UserGroupIcon,
 } from "@heroicons/react/20/solid"
 import logo from "@/app/logo.svg"
 import * as tt from "@/components/ui/styles/tracker"
@@ -45,6 +46,7 @@ const TOOLS: Tool[] = [
   { href: "/email-outbox", label: "Outbox", Icon: EnvelopeIcon, area: "outbox" },
   { href: "/adcvd", label: "AD/CVD Cases", Icon: ScaleIcon, area: "adcvd" },
   { href: "/audit-reports", label: "Audit Reports", Icon: FlagIcon, area: "reports" },
+  { href: "/admin/teams", label: "Teams", Icon: UserGroupIcon },
   { href: "/content-studio", label: "Content Studio", Icon: SparklesIcon, area: "studio" },
   { href: "/media-kit", label: "Media Kit", Icon: PresentationChartBarIcon, external: true },
   { href: "/coverage-checker", label: "Coverage Checker", Icon: Squares2X2Icon, local: true },
@@ -92,7 +94,8 @@ export default function AdminSidebar({ localTools }: { localTools: boolean }) {
   const pathname = usePathname() ?? ""
   const counts = useQueueCounts()
   const tools = TOOLS.filter((t) => localTools || !t.local)
-  const isActive = (t: Tool) => pathname === t.href || pathname.startsWith(`${t.href}/`)
+  // Needs You is /admin itself, not the admin pages under it (/admin/teams)
+  const isActive = (t: Tool) => pathname === t.href || (t.href !== "/admin" && pathname.startsWith(`${t.href}/`))
   return (
     <>
       <aside className="hts-tracker-on-dark sticky top-4 hidden h-[calc(100svh-2rem)] w-60 shrink-0 flex-col gap-5 rounded-lg bg-tt-side p-4 text-base-content lg:flex">

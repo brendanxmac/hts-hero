@@ -120,6 +120,17 @@ const WINBACK_LOSSES: Loss[] = [
 const FREE_FOREVER =
   "Your whole catalog with its rate history and exports, Tariff News alerts on every new US tariff action, sourcing insights and AD/CVD checks on any product, and the Tariff Calculator."
 
+// Teams come with the trial: one line to bring the rest of their team in (the Team tab)
+const TeamNote = () => (
+  <P small>
+    Work with a team? Your free trial includes everyone.{" "}
+    <a href={siteLink("/duty-guard?tab=team", CAMPAIGN)} style={{ color: "inherit", fontWeight: 600 }}>
+      Invite them to Duty Guard
+    </a>{" "}
+    and you&apos;ll all see the same imports, audits and savings, each with your own alerts.
+  </P>
+)
+
 export default function TrialEmail(p: TrialEmailProps) {
   const { variant, imports, actionsThisMonth = 0, changes12m = 0, productsHit12m = 0, plan, footer } = p
   const ended = variant === "ended" || variant === "winback"
@@ -134,7 +145,7 @@ export default function TrialEmail(p: TrialEmailProps) {
         <Eyebrow>Free for {REVERSE_TRIAL.days} days</Eyebrow>
         <Title>Duty Guard, Activated!</Title>
         <P>
-          You free {REVERSE_TRIAL.days} day trial of Duty Guard Pro is now active. Here's what you now have access to until {p.endsOn}:
+          Your free {REVERSE_TRIAL.days} day trial of Duty Guard Pro is now active. Here's what you now have access to until {p.endsOn}:
         </P>
         <Checklist
           items={[
@@ -162,6 +173,7 @@ export default function TrialEmail(p: TrialEmailProps) {
         <P muted small>
           After {p.endsOn}, your account keeps {FREE_FOREVER.charAt(0).toLowerCase() + FREE_FOREVER.slice(1)}
         </P>
+        <TeamNote />
         <ReplyNote />
         <Signature />
       </EmailLayout>
@@ -225,6 +237,7 @@ export default function TrialEmail(p: TrialEmailProps) {
           months.
         </P>
       )}
+      {!ended && <TeamNote />}
       <ReplyNote />
       <Signature />
     </EmailLayout>

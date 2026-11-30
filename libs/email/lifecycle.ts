@@ -7,6 +7,7 @@ import { RENEWAL_GRACE_DAYS } from "../tariff-tracker/access"
 import { createBatch, type OutboxMessage } from "./outbox"
 import { ensureAccountSubscriber, SUBSCRIBER_COLUMNS, subscriberFooter, type Subscriber } from "./subscribers"
 import { UPDATE_EMAIL_COLUMNS, updateSummary, type UpdateRowForEmail } from "./tariff-news"
+import { teamMemberships, workspaceCatalogs } from "../tariff-tracker/workspaceCatalogs"
 
 // Onboarding (lifecycle) emails. Once a day the job works out, per account, the one email its
 // stage calls for and queues them all as one outbox batch, sent without review. Each email goes to an
@@ -51,6 +52,12 @@ import { UPDATE_EMAIL_COLUMNS, updateSummary, type UpdateRowForEmail } from "./t
 type Db = SupabaseClient
 
 // Accounts created from here on get the "no imports yet" emails
+// Each account's catalog for counting imports: their team's when they're on one, else their own
+const catalogsFor = async (db: Db, ids: string[]) => {
+  const rows = await workspaceCatalogs(db, ids)
+  return { data: Array.from(rows.entries()).map(([user_id, c]) => ({ user_id, items: c.items })), error: null as { message: string } | null }
+}
+
 export const ONBOARDING_FROM = "2026-10-16T00:00:00Z"
 
 const DAY = 86_400_000
@@ -259,7 +266,7 @@ export const queueDailyOnboarding = async (db: Db, now = new Date(), { onlyUserI
 
   const ids = accounts.map((a) => a.id)
   const [{ data: catalogs }, { data: sentRows }, subscribers, { data: onboardingRows, error: onboardingError }, { data: entryRows }, { data: classifyRows }] = await Promise.all([
-    db.from("tracker_catalogs").select("user_id, items").in("user_id", ids),
+    catalogsFor(db, ids),
     db.from("lifecycle_emails").select("user_id, email_key, queued_at").in("user_id", ids),
     subscribersFor(db, accounts),
     db.from("tracker_onboarding").select(ONBOARDING_COLUMNS).in("user_id", ids),
@@ -324,30 +331,58 @@ const TRIAL_PAGE = 1000
 
 const chunks = <T,>(list: T[], size = 200) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 
-// An account on the trial: when it started (its first real imports, tracker_onboarding)
-type TrialAccount = Account & { trial_started_at: string }
+// An account on the trial: when it started (its first real imports, tracker_onboarding), the later
+// end the admin may have given it, and (a team's trial, told to its owner) who pays for the team
+type TrialAccount = Account & { trial_started_at: string; trial_ends_override?: string | null; payers?: string[] }
 
-// Accounts whose trial started in [from, to), a page at a time
+type TrialRow = { user_id: string; trial_started_at: string; trial_ends_override?: string | null }
+
+// Accounts whose trial started in [from, to), or that the admin extended past `from`, a page at a time
 const trialsStartedBetween = async (db: Db, from: string, to: string): Promise<TrialAccount[]> => {
-  const started: { user_id: string; trial_started_at: string }[] = []
-  for (let page = 0; ; page++) {
-    const { data, error } = await db
-      .from("tracker_onboarding")
-      .select("user_id, trial_started_at")
-      .gte("trial_started_at", from)
-      .lt("trial_started_at", to)
-      .order("trial_started_at")
-      .range(page * TRIAL_PAGE, (page + 1) * TRIAL_PAGE - 1)
-    if (error) throw new Error(`Loading trials: ${error.message}`)
-    started.push(...((data ?? []) as typeof started))
-    if (!data || data.length < TRIAL_PAGE) break
+  const started = new Map<string, TrialRow>()
+  const pages = async (filter: (q: ReturnType<typeof base>) => ReturnType<typeof base>) => {
+    for (let page = 0; ; page++) {
+      const { data, error } = await filter(base()).order("user_id").range(page * TRIAL_PAGE, (page + 1) * TRIAL_PAGE - 1)
+      if (error) throw new Error(`Loading trials: ${error.message}`)
+      for (const r of (data ?? []) as TrialRow[]) if (r.trial_started_at) started.set(r.user_id, r)
+      if (!data || data.length < TRIAL_PAGE) break
+    }
   }
+  const base = () => db.from("tracker_onboarding").select("user_id, trial_started_at, trial_ends_override")
+  await pages((q) => q.gte("trial_started_at", from).lt("trial_started_at", to))
+  await pages((q) => q.gte("trial_ends_override", from).lt("trial_started_at", to))
   const out: TrialAccount[] = []
-  for (const part of chunks(started)) {
+  for (const part of chunks([...started.values()])) {
     const { data, error } = await db.from("users").select("id, email, created_at").in("id", part.map((s) => s.user_id))
     if (error) throw new Error(`Loading accounts: ${error.message}`)
-    const at = new Map(part.map((s) => [s.user_id, s.trial_started_at]))
-    for (const a of (data ?? []) as Account[]) out.push({ ...a, trial_started_at: at.get(a.id)! })
+    const at = new Map(part.map((s) => [s.user_id, s]))
+    for (const a of (data ?? []) as Account[]) out.push({ ...a, trial_started_at: at.get(a.id)!.trial_started_at, trial_ends_override: at.get(a.id)!.trial_ends_override ?? null })
+  }
+  return out
+}
+
+// Teams on Duty Guard whose trial started in [from, to) or was extended past `from`: each told to its
+// owner, with the team's dates and whoever pays for it (a plan on either ends the emails)
+const teamTrialsStartedBetween = async (db: Db, from: string, to: string): Promise<TrialAccount[]> => {
+  type TeamTrial = { id: string; owner_id: string | null; billing_user_id: string | null; trial_started_at: string | null; trial_ends_override: string | null }
+  const teams = new Map<string, TeamTrial>()
+  const columns = "id, owner_id, billing_user_id, trial_started_at, trial_ends_override"
+  for (const query of [
+    db.from("teams").select(columns).not("duty_guard_at", "is", null).gte("trial_started_at", from).lt("trial_started_at", to),
+    db.from("teams").select(columns).not("duty_guard_at", "is", null).gte("trial_ends_override", from).lt("trial_started_at", to),
+  ]) {
+    const { data, error } = await query
+    if (error) throw new Error(`Loading team trials: ${error.message}`)
+    for (const t of (data ?? []) as TeamTrial[]) if (t.owner_id && t.trial_started_at) teams.set(t.id, t)
+  }
+  const out: TrialAccount[] = []
+  for (const part of chunks([...teams.values()])) {
+    const { data, error } = await db.from("users").select("id, email, created_at").in("id", part.map((t) => t.owner_id!))
+    if (error) throw new Error(`Loading team owners: ${error.message}`)
+    for (const a of (data ?? []) as Account[]) {
+      const t = part.find((x) => x.owner_id === a.id)!
+      out.push({ ...a, trial_started_at: t.trial_started_at!, trial_ends_override: t.trial_ends_override, payers: [t.owner_id!, t.billing_user_id].filter((x): x is string => !!x) })
+    }
   }
   return out
 }
@@ -356,16 +391,19 @@ const trialsStartedBetween = async (db: Db, from: string, to: string): Promise<T
 // before the trial starts (no imports yet).
 export const pickTrialEmail = ({
   startedAt,
+  endsOverride = null,
   createdAt,
   sent,
   now,
 }: {
   startedAt: string | null
+  // A later end the admin gave it (/admin/teams)
+  endsOverride?: string | null
   createdAt: string
   sent: Set<string>
   now: Date
 }): { key: string; daysLeft: number } | null => {
-  const endsAt = trialEndsAt(startedAt)
+  const endsAt = trialEndsAt(startedAt, endsOverride)
   if (!endsAt) return null
   const ends = Date.parse(endsAt)
   const daysLeft = Math.ceil((ends - now.getTime()) / DAY)
@@ -399,17 +437,23 @@ export const queueTrialEmails = async (db: Db, now = new Date(), { onlyUserIds }
   const recentFrom = new Date(now.getTime() - REVERSE_TRIAL.legacyDays * DAY - 17 * DAY).toISOString()
   const recentTo = now.toISOString()
   const freshUnlocking = now.getTime() >= fresh && now.getTime() < fresh + 4 * DAY
-  const [recent, unlocking] = await Promise.all([
+  const [recent, unlocking, teamTrials] = await Promise.all([
     trialsStartedBetween(db, recentFrom, recentTo),
     freshUnlocking ? trialsStartedBetween(db, new Date(fresh - REVERSE_TRIAL.legacyDays * DAY).toISOString(), new Date(fresh + DAY).toISOString()) : Promise.resolve([] as TrialAccount[]),
+    teamTrialsStartedBetween(db, recentFrom, recentTo),
   ])
-  const byId = new Map([...recent, ...unlocking].map((a) => [a.id, a]))
+  // On a team with Duty Guard set up, the trial is the team's, told to its owner (only they choose
+  // the plan); nobody on it hears about a trial of their own
+  const personal = [...recent, ...unlocking]
+  const members = await teamMemberships(db, personal.map((a) => a.id))
+  const byId = new Map(personal.filter((a) => !members.has(a.id)).map((a) => [a.id, a]))
+  for (const t of teamTrials) byId.set(t.id, t)
   let accounts = [...byId.values()].filter((a) => a.email)
   if (onlyUserIds) accounts = accounts.filter((a) => onlyUserIds.includes(a.id))
   if (!accounts.length) return { queued: 0 }
 
-  // Paying accounts get none
-  const ids = accounts.map((a) => a.id)
+  // Paying accounts get none (for a team, a plan on its owner or whoever pays for it)
+  const ids = Array.from(new Set(accounts.flatMap((a) => [a.id, ...(a.payers ?? [])])))
   const since = new Date(now.getTime() - RENEWAL_GRACE_DAYS * DAY).toISOString()
   const paid = new Set<string>()
   const sentKeys = new Map<string, Set<string>>()
@@ -421,7 +465,7 @@ export const queueTrialEmails = async (db: Db, now = new Date(), { onlyUserIds }
       db.from("purchases").select("user_id").in("user_id", part).in("product_name", OWNED_PLAN_NAMES).gte("expires_at", since),
       db.from("lifecycle_emails").select("user_id, email_key, queued_at").in("user_id", part),
       db.from("tracker_snapshots").select("user_id, products, changes_12m, products_hit_12m").in("user_id", part),
-      db.from("tracker_catalogs").select("user_id, items").in("user_id", part),
+      catalogsFor(db, part),
     ])
     for (const r of plans ?? []) paid.add(r.user_id)
     for (const r of sentRows ?? []) {
@@ -433,18 +477,19 @@ export const queueTrialEmails = async (db: Db, now = new Date(), { onlyUserIds }
   }
 
   const due = accounts.flatMap((account) => {
-    if (paid.has(account.id)) return []
+    if (paid.has(account.id) || account.payers?.some((p) => paid.has(p))) return []
     // Trials start at the first imports: an account that has since removed them all hears no more
     if (!(imports.get(account.id) ?? snapshots.get(account.id)?.products)) return []
     // One email a day at most
     if (now.getTime() - (lastSent.get(account.id) ?? 0) < 20 * 60 * 60 * 1000) return []
-    const pick = pickTrialEmail({ startedAt: account.trial_started_at, createdAt: account.created_at, sent: sentKeys.get(account.id) ?? new Set(), now })
+    const pick = pickTrialEmail({ startedAt: account.trial_started_at, endsOverride: account.trial_ends_override, createdAt: account.created_at, sent: sentKeys.get(account.id) ?? new Set(), now })
     return pick ? [{ account, ...pick }] : []
   })
   if (!due.length) return { queued: 0 }
   const subscribers = await subscribersFor(db, due.map((d) => d.account))
   const { thisMonth } = await recentActions(db, 1)
-  const endsOn = (startedAt: string) => new Date(trialEndsAt(startedAt)!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })
+  const endsOn = (account: TrialAccount) =>
+    new Date(trialEndsAt(account.trial_started_at, account.trial_ends_override)!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })
 
   const picks = due.flatMap(({ account, key, daysLeft }) => {
     const subscriber = subscribers.get(account.id)
@@ -466,7 +511,7 @@ export const queueTrialEmails = async (db: Db, now = new Date(), { onlyUserIds }
           props: {
             variant: key === "trial_unlocked" ? "unlocked" : key === "trial_ended" ? "ended" : key.startsWith("trial_winback") ? "winback" : "ending",
             daysLeft,
-            endsOn: endsOn(account.trial_started_at),
+            endsOn: endsOn(account),
             imports: count,
             actionsThisMonth: thisMonth,
             changes12m: snap?.changes_12m ?? 0,
@@ -529,7 +574,7 @@ export const queueAuditsUpsell = async (db: Db, now = new Date(), { onlyUserIds 
     const [{ data: users }, { data: sentRows }, { data: catalogs }] = await Promise.all([
       db.from("users").select("id, email, created_at").in("id", part),
       db.from("lifecycle_emails").select("user_id, email_key, queued_at").in("user_id", part),
-      db.from("tracker_catalogs").select("user_id, items").in("user_id", part),
+      catalogsFor(db, part),
     ])
     const accounts = ((users ?? []) as Account[]).filter((a) => a.email)
     const subscribers = await subscribersFor(db, accounts)

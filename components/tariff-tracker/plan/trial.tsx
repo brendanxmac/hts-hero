@@ -155,7 +155,9 @@ export const TrialDialog = () => {
 
   useEffect(() => {
     // A preview (access.preview) opens it every time
-    if (loading || catalogLoading || !signedIn || !(ending || ended) || items.length === 0 || (seen(key) && !access.preview)) return;
+    // On a team, only the owner (who chooses the plan) hears the trial is ending
+    const teamMember = !!access.team?.workspace && access.team.role !== "owner";
+    if (loading || catalogLoading || !signedIn || teamMember || !(ending || ended) || items.length === 0 || (seen(key) && !access.preview)) return;
     // After the page settles, not over its first paint
     const timer = setTimeout(() => {
       markSeen(key);

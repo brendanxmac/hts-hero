@@ -9,6 +9,7 @@ import { createBatch, type OutboxMessage } from "../email/outbox"
 import { accountSubscriber, subscriberFooter } from "../email/subscribers"
 import { reachedStages, UPDATE_EMAIL_COLUMNS, updateSummary, type UpdateRowForEmail } from "../email/tariff-news"
 import { readTrackerAccess } from "../tariff-tracker/access"
+import { workspaceCatalogs } from "../tariff-tracker/workspaceCatalogs"
 import { hasAlerts } from "../tariff-tracker/plan"
 import { coveredKeys, trackedProducts } from "../tariff-tracker/snapshot"
 import { refreshImpacts } from "./impacts"
@@ -109,13 +110,14 @@ export const planImpactAlerts = async (db: Db, updateId: string, htsElements: Ht
   if (!userIds.length) return []
 
   // A hundred accounts at a time: the ids go in the request's URL
+  // Each person's catalog: their team's, or their own (workspaceCatalogs.ts)
   const catalogs: { user_id: string; items: unknown; adjustments: unknown }[] = []
   const users: { id: string; email: string | null }[] = []
   const settings: (AlertSettingsRow & { user_id: string })[] = []
   for (let i = 0; i < userIds.length; i += 100) {
     const ids = userIds.slice(i, i + 100)
     const [{ data: c, error: catalogError }, { data: u, error: userError }, { data: a, error: settingsError }] = await Promise.all([
-      db.from("tracker_catalogs").select("user_id, items, adjustments").in("user_id", ids),
+      workspaceCatalogs(db, ids).then((m) => ({ data: Array.from(m.entries()).map(([user_id, c]) => ({ user_id, ...c })), error: null as { message: string } | null })),
       db.from("users").select("id, email").in("id", ids),
       db.from("tracker_alert_settings").select("user_id, email_enabled, email, extra_emails, slack_webhook, teams_webhook, alert_kinds").in("user_id", ids),
     ])
@@ -136,6 +138,8 @@ export const planImpactAlerts = async (db: Db, updateId: string, htsElements: Ht
     const products = trackedProducts(items, catalog ? readAdjustments(JSON.stringify(catalog.adjustments)) : {}, htsElements)
     const byKey = new Map(products.map((p) => [p.key, p]))
     const access = await readTrackerAccess(db, userId)
+    // Past their team's plan (it ended, or has fewer seats than people): nothing of the team's
+    if (access.team?.workspace && !access.team.covered) continue
     const covered = coveredKeys(items, products, access.pairLimit)
     // Several import lists (a brokerage's clients): which lists each affected import is in
     const stored = catalog ? readLists(JSON.stringify(catalog.items), JSON.stringify(catalog.adjustments)) : null

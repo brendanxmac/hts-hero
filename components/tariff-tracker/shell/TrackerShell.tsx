@@ -1,5 +1,7 @@
 "use client";
 
+import { managesPlan } from "@/libs/tariff-tracker/team";
+import { InviteTab, ViewOnlyBanner } from "../team/TeamNotices";
 import { arrivalSource, EXPAND_SIDEBAR_EVENT } from "../onboarding/arrival";
 import { FinishSetupBanner } from "../onboarding/FinishSetupBanner";
 import { MouseEvent, ReactNode, useEffect, useState } from "react";
@@ -81,9 +83,8 @@ const SidebarTab = ({ section, meta, locked, collapsed }: { section: TrackerSect
         id={`tt-tab-${section.slug}`}
         title={meta ? `${section.label} · ${meta.text}` : section.label}
         aria-label={section.label}
-        className={`relative flex h-10 w-10 items-center justify-center self-center rounded-xl transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 ${
-          active ? "bg-tt-side-active text-base-content" : "text-base-content/70 hover:bg-tt-side-active hover:text-base-content"
-        } ${section.ready ? "" : "opacity-60"}`}
+        className={`relative flex h-10 w-10 items-center justify-center self-center rounded-xl transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 ${active ? "bg-tt-side-active text-base-content" : "text-base-content/70 hover:bg-tt-side-active hover:text-base-content"
+          } ${section.ready ? "" : "opacity-60"}`}
       >
         <section.Icon className="h-5 w-5" aria-hidden />
         {meta && meta.tone !== "neutral" && <span className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${DOTS[meta.tone]}`} aria-hidden />}
@@ -204,7 +205,9 @@ export const TrackerShell = ({ children }: { children: ReactNode }) => {
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, []);
-  const { paid, loading } = useTrackerAccess();
+  const { paid, loading, access } = useTrackerAccess();
+  // Plans, prices and sales are for whoever can buy: not a team's other members
+  const buyer = managesPlan(access);
   const meta = useNavMeta();
   // No imports yet: no Home (the setup page is on Your Imports), and a visit to it lands there
   const noImports = useHomeWaitsForImports();
@@ -255,6 +258,7 @@ export const TrackerShell = ({ children }: { children: ReactNode }) => {
           ))}
           {/* Help sits apart from the daily work, above the plan */}
           <div className="mt-auto flex flex-col gap-1">
+            <InviteTab collapsed={collapsed} />
             <TourTab collapsed={collapsed} />
             {shown.filter((s) => s.group === "foot").map((section) => (
               <SidebarTab key={section.slug} section={section} meta={meta[section.slug]} locked={false} collapsed={collapsed} />
@@ -292,9 +296,10 @@ export const TrackerShell = ({ children }: { children: ReactNode }) => {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="px-4 pt-4 empty:hidden sm:px-6 lg:px-2 lg:pt-0">
             {/* A sale (libs/black-friday.ts), above everything else, while it's on */}
-            <SaleBanner inApp />
+            {buyer && <SaleBanner inApp />}
+            <ViewOnlyBanner />
             <FinishSetupBanner />
-            <PlanBanner />
+            {/* <PlanBanner /> */}
             <TrialDialog />
           </div>
           {children}
@@ -304,7 +309,7 @@ export const TrackerShell = ({ children }: { children: ReactNode }) => {
         <div id={FLOW_SLOT_ID} className="absolute inset-0 z-30 empty:hidden" />
       </div>
       <ListsDialogHost />
-      <SalePopup />
+      {buyer && <SalePopup />}
     </div>
   );
 };

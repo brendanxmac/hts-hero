@@ -154,6 +154,7 @@ each), then $25 per client per month. Larger books are quoted on the demo.
    a count of what they'd find, no details, and "Upgrade to Duty Audits".
 2. **"Users / emails" means alert recipients.** Starter 1, Growth 3, Pro 6, Scale 20 email addresses
    for alerts. No team logins or seats for now. Copy says "alert emails", never "users".
+   *Superseded for team logins on 2026-11-28 (see "Teams" below); prices unchanged.*
 3. **After the trial, free accounts get alerts on 0 products** (was 3). The catalog stays unlimited:
    tracking is free and wins the account, and alerts and audits are the upsell. "Track this import"
    adds the import to their list, with no alerts after the trial. When a tariff action hits their
@@ -296,3 +297,27 @@ importer's licensed customs broker or counsel (that filing is customs business).
 
 - Insights: the value ladder placed it in the free account, but Duty Guard locks it after the trial and
   sells it as a loss. It's treated as paid here until decided.
+
+## Teams (decided 2026-11-28)
+
+Duty Guard teams share one workspace: imports, entry audits, savings and the checks spent belong to
+the team, not to whoever made them. Each person keeps their own alert settings. Code:
+`libs/tariff-tracker/team.ts` (rules), `teamActions.ts` (server), `supabase/migrations/duty_guard_teams.sql`.
+
+- **Prices don't change.** Teams come with the trial (any number of people) and every paid plan, up to
+  the plan's alert-email count, owner included: 10 products 1 (no team: upgrade for 2+), 25 products
+  3, 100 products 6, 500 products 20. Not with the free plan or an ended trial.
+- **The owner's plan covers the team**, and only the owner buys or changes it. Someone already paying
+  for Duty Guard cancels their own plan before joining a paying team (a cancelled plan running out is
+  fine). Someone on a team can't buy their own.
+- **When the plan lapses or has fewer people than the team**, everyone past it loses access to the
+  team's data until a plan is bought or room is made (the owner, then admins, then by join date keep
+  it). The owner keeps the free plan's view.
+- **The first invite makes the team**; the inviter is its owner and an admin, and their data moves in.
+  People who join keep their own data apart (back if they leave). Leaving loses the team's data.
+- **Admins** invite (email, 7-day links, open invites count toward the plan) and remove people,
+  promote and demote others, set edit or view access, never their own. The owner hands the team over;
+  billing stays with whoever's purchase it is until it ends.
+- **Teams from Classify** are recognized automatically, but share nothing until one of their admins
+  sets up Duty Guard (Team tab, or their first invite); they still need a Duty Guard plan.
+- Copy says "people", not "seats" or "users".

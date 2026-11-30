@@ -1,10 +1,11 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useUser } from "@/contexts/UserContext";
+import toast from "react-hot-toast";
 import { createSupabaseClient } from "@/libs/supabase/client";
 import { MixpanelEvent, trackEvent } from "@/libs/mixpanel";
 import { useTrackerAccess } from "../access/accessContext";
+import { inWorkspace, rowOwner, VIEW_ONLY_MESSAGE } from "../workspace";
 import { ENTRY_COLUMNS, EntryRow, fromEntryRow, NewEntry, TrackerEntry } from "./entries";
 
 // The signed-in user's logged entries (tracker_entries), newest entry date first, shared by the
@@ -48,24 +49,22 @@ const toEntryRow = (entry: NewEntry) => ({
 const byDateDesc =(a: TrackerEntry, b: TrackerEntry) => b.entryDate.localeCompare(a.entryDate);
 
 export const EntriesProvider = ({ children }: { children: ReactNode }) => {
-  const { user } = useUser();
-  const { access, spendCheck } = useTrackerAccess();
-  const userId = user?.id ?? null;
+  // The person's own entries, or their team's (workspace.ts)
+  const { access, spendCheck, workspace } = useTrackerAccess();
+  const ws = workspace && workspace.kind !== "locked" ? workspace : null;
   const [entries, setEntries] = useState<TrackerEntry[]>([]);
-  const [loading, setLoading] = useState(Boolean(userId));
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!userId) {
+    if (workspace === undefined) return;
+    if (!ws) {
       setEntries([]);
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    createSupabaseClient()
-      .from("tracker_entries")
-      .select(ENTRY_COLUMNS)
-      .eq("user_id", userId)
+    inWorkspace(createSupabaseClient().from("tracker_entries").select(ENTRY_COLUMNS), ws)
       .order("entry_date", { ascending: false })
       .then(({ data, error }) => {
         if (cancelled) return;
@@ -76,7 +75,8 @@ export const EntriesProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+    // The workspace object only changes when it's a different one
+  }, [workspace]);
 
   const check = useCallback(
     async (entry: TrackerEntry) => {
@@ -89,10 +89,14 @@ export const EntriesProvider = ({ children }: { children: ReactNode }) => {
 
   const addAndCheck = useCallback(
     async (entry: NewEntry) => {
-      if (!userId) return null;
+      if (!ws) return null;
+      if (!ws.canEdit) {
+        toast.error(VIEW_ONLY_MESSAGE);
+        return null;
+      }
       const { data, error } = await createSupabaseClient()
         .from("tracker_entries")
-        .insert({ user_id: userId, ...toEntryRow(entry) })
+        .insert({ ...rowOwner(ws), ...toEntryRow(entry) })
         .select(ENTRY_COLUMNS)
         .single<EntryRow>();
       if (error || !data) {
@@ -104,12 +108,16 @@ export const EntriesProvider = ({ children }: { children: ReactNode }) => {
       const checked = await check(saved);
       return { entry: saved, checked };
     },
-    [userId, check]
+    [ws, check]
   );
 
   // Saves changes to an entry already checked: its audit is worked out again from it, so no
   // further check is spent
   const update = useCallback(async (id: string, entry: NewEntry) => {
+    if (ws && !ws.canEdit) {
+      toast.error(VIEW_ONLY_MESSAGE);
+      return null;
+    }
     const { data, error } = await createSupabaseClient()
       .from("tracker_entries")
       .update(toEntryRow(entry))
@@ -123,9 +131,13 @@ export const EntriesProvider = ({ children }: { children: ReactNode }) => {
     const saved = fromEntryRow(data);
     setEntries((prev) => prev.map((e) => (e.id === id ? saved : e)).sort(byDateDesc));
     return saved;
-  }, []);
+  }, [ws]);
 
   const remove = useCallback(async (id: string) => {
+    if (ws && !ws.canEdit) {
+      toast.error(VIEW_ONLY_MESSAGE);
+      return false;
+    }
     const { error } = await createSupabaseClient().from("tracker_entries").delete().eq("id", id);
     if (error) {
       console.error("Error removing entry:", error);
@@ -133,7 +145,7 @@ export const EntriesProvider = ({ children }: { children: ReactNode }) => {
     }
     setEntries((prev) => prev.filter((e) => e.id !== id));
     return true;
-  }, []);
+  }, [ws]);
 
   const value = useMemo(() => ({ entries, loading, addAndCheck, check, update, remove }), [entries, loading, addAndCheck, check, update, remove]);
   return <EntriesContext.Provider value={value}>{children}</EntriesContext.Provider>;

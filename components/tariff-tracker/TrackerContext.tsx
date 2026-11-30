@@ -2,7 +2,6 @@
 
 import { createContext, ReactNode, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { HtsElement } from "../../interfaces/hts";
-import { useUser } from "../../contexts/UserContext";
 import { useTrackerAccess } from "./access/accessContext";
 import { byDuty } from "../../libs/tariff-tracker/plan";
 import { useCatalogSync } from "./catalogSync";
@@ -97,9 +96,8 @@ export const TrackerProvider = ({ children }: { children: ReactNode }) => {
   const all = store.useAllImports();
   // One list: every import is in the one shown, so its rates do for both
   const single = store.useImportLists().lists.length <= 1;
-  const { user, isLoading: userLoading } = useUser();
-  useCatalogSync(userLoading ? undefined : (user?.id ?? null));
-  const { access } = useTrackerAccess();
+  const { access, workspace } = useTrackerAccess();
+  useCatalogSync(workspace);
 
   useEffect(() => {
     // Chapter names, for the chapter filter; not needed to show rates

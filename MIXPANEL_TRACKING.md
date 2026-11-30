@@ -126,6 +126,11 @@ The quick estimate on `/hts/[code]` and in the explorer sends `surface` as `hts_
   below the fold or in a hidden tab.
 - **Duty Guard Catalog Synced**: only when imports made on this device before signing in went
   into the account, not on every load.
+- **Duty Guard Team Invite Opened / Invites Sent / Joined / Left / Member Changed**: teams.
+  `from` is `sidebar`, `home` or `team_tab`; Invites Sent's `created` is true when the first invite
+  made the team. Every event also carries `on_team` and `team_role` (super properties).
+- **Duty Guard Upgrade Opened** with `blocked: "team_member"`: a team member (not the owner) reached
+  for a plan; they're told the owner manages it and no dialog opens.
 - **Duty Guard Coverage Changed**: the user picking imports for alerts, not the automatic
   fill.
 - **HTS Code Watch Submitted**: the Get Alerts box on an /hts page, before the visitor goes on to

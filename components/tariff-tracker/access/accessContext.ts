@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 import { CheckKind, TrackerAccess } from "@/libs/tariff-tracker/plan";
 import { PremiumFeature } from "./features";
+import type { Workspace } from "../workspace";
 
 // The visitor's Duty Guard plan, and the ways up from it, for every part of Duty Guard
 export interface TrackerAccessValue {
@@ -28,6 +29,9 @@ export interface TrackerAccessValue {
   unlockLabel: string;
   // Asks the server again: after the first imports start the trial
   refreshAccess: () => void;
+  // Whose data Duty Guard shows: the person's own or their team's (undefined while loading, null
+  // signed out)
+  workspace: Workspace | null | undefined;
 }
 
 export const TrackerAccessContext = createContext<TrackerAccessValue | null>(null);

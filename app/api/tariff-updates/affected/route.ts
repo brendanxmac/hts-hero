@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient, createClient } from "../../supabase/server"
 import { itemKey, readLists, realItems, unionItems } from "@/components/tariff-tracker/catalog"
+import { workspaceCatalogs } from "@/libs/tariff-tracker/workspaceCatalogs"
 import { matchCatalog, type MatchableUpdate } from "@/libs/tariff-updates/match"
 
 // Whether a published tariff update affects the signed-in user's imports, for the "Check if you or
@@ -39,7 +40,8 @@ export async function GET(req: NextRequest) {
   if (!update) return NextResponse.json({ error: "No such update" }, { status: 404 })
 
   const [{ data: catalog, error: catalogError }, { data: confirmedRows, error: impactsError }] = await Promise.all([
-    db.from("tracker_catalogs").select("items, adjustments").eq("user_id", user.id).maybeSingle(),
+    // Their team's catalog when they're on one, else their own
+    workspaceCatalogs(db, [user.id]).then((m) => ({ data: m.get(user.id) ?? null, error: null as { message: string } | null })),
     db.from("tariff_update_impacts").select("product_key").eq("user_id", user.id).eq("update_id", update.id).in("level", ["confirmed", "likely"]),
   ])
   if (catalogError || impactsError) return NextResponse.json({ error: "Couldn't load your imports" }, { status: 500 })

@@ -1,13 +1,15 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useContext } from "react";
 import Link from "next/link";
 import config from "@/config";
 import * as ui from "@/components/ui/styles";
 import * as tt from "@/components/ui/styles/tracker";
 import { formatPrice, perImportPrice, REVERSE_TRIAL } from "@/components/pricing-calculator/lib/pricing";
 import { ALERT_PLANS, AUDIT_PLANS, hasAudits, planFitting, trackerPlanFor } from "@/libs/tariff-tracker/plan";
+import { managesPlan } from "@/libs/tariff-tracker/team";
 import { useTrackerAccess } from "../access/accessContext";
+import { TrackerNavContext } from "../shell/TrackerNav";
 import { currentPath, signupHref } from "../access/signup";
 import { useTracker } from "../TrackerContext";
 import { endDate, keepPlan, trialDaysRemaining, trialState } from "./trial";
@@ -77,6 +79,8 @@ const DaysRing = ({ left, tone }: { left: number; tone: "primary" | "warning" | 
 export const PlanCard = () => {
   const { loading, signedIn, access, openUpgrade } = useTrackerAccess();
   const { items, trackedKeys, moreToTrack, trackMore } = useTracker();
+  // Optional: the plan-card preview page (app/zz-plan-card) shows the card outside Duty Guard
+  const nav = useContext(TrackerNavContext);
   const paid = access.kind === "paid";
   // Renewal, cancellation and failed payments live in Stripe; a preview has no subscription
   const subscription = useTrackerSubscription(paid && !access.preview);
@@ -90,6 +94,33 @@ export const PlanCard = () => {
         <Link href={signupHref(currentPath())} className={ui.button({ variant: "primary", size: "sm" })}>
           Create free account
         </Link>
+      </div>
+    );
+  }
+
+  // On a team, someone other than its owner: whose plan it is, not what to buy
+  const team = access.team;
+  if (team?.workspace && !managesPlan(access)) {
+    const trial = trialState(access);
+    const status = !team.covered
+      ? team.lockedReason === "seats"
+        ? "The team's plan covers fewer people than are on it."
+        : "The team's free trial or plan has ended."
+      : trial.onTrial
+        ? `Free trial · ${trialDaysRemaining(trial.daysLeft)} ${trialDaysRemaining(trial.daysLeft) === 1 ? "day" : "days"} left.`
+        : access.kind === "paid"
+          ? "On the team's plan."
+          : "Free plan.";
+    return (
+      <div className={BOX}>
+        <span className={tt.eyebrow(team.covered ? "primary" : "warning")}>Team Plan</span>
+        <span className={`${tt.display} -mt-1 truncate text-base font-semibold leading-snug text-base-content`}>{team.name}</span>
+        <span className="text-sm leading-snug text-base-content/70">
+          {status} {team.ownerName ? `${team.ownerName} manages the plan.` : "The team's owner manages the plan."}
+        </span>
+        <button type="button" className={ui.button({ variant: "secondary", size: "sm" })} onClick={() => nav?.openTab("team")}>
+          See Your Team
+        </button>
       </div>
     );
   }

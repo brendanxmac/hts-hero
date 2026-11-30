@@ -12,6 +12,7 @@ import {
   NewspaperIcon,
   ReceiptPercentIcon,
   Squares2X2Icon,
+  UserGroupIcon,
 } from "@heroicons/react/20/solid"
 
 // Duty Guard's sections, in sidebar order: tabs on the one /duty-guard page, picked
@@ -33,6 +34,7 @@ export type SectionSlug =
   | "sourcing"
   | "savings"
   | "expert-help"
+  | "team"
 
 export interface TrackerSection {
   slug: SectionSlug
@@ -245,6 +247,17 @@ export const SECTIONS: TrackerSection[] = [
       "Who really makes it: world exports, specialization and what the US already buys from each country",
       "Reliability, compliance flags and days at sea, with the source behind every figure",
     ],
+  }),
+  section({
+    slug: "team",
+    label: "Team",
+    Icon: UserGroupIcon,
+    title: "Team",
+    summary: "Everyone on your team sees the same imports, audits and savings. Each person sets their own alerts.",
+    ready: true,
+    group: "foot",
+    paidOnly: false,
+    planned: [],
   }),
   section({
     slug: "expert-help",
