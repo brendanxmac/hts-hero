@@ -19,14 +19,14 @@ export const preview = `Our Black Friday sale ends ${SALE.endsLabel}. ${SALE.per
 
 const COPY = {
   eyebrow: `${SALE.name} · 3 Days Left`,
-  title: `${SALE.percentOff}% Off Ends Thursday`,
+  title: `${SALE.percentOff}% Off Duty Guard Ends Thursday`,
   intro:
     "Quick reminder! Our Black Friday sale ends Thursday, December 3 at 11:59pm ET. After that, annual plans go back to their regular price.",
   why:
     "Tariffs haven't slowed down for the holidays. Duty Guard watches every product you import, alerts you the moment a new tariff hits one with the rate before and after, and on Pro audits your entries and finds savings you may qualify for.",
   offer: `Every annual plan is ${SALE.percentOff}% off for the first year.`,
   button: `Get ${SALE.percentOff}% Off →`,
-  featuresTitle: "What You'll Get:",
+  featuresTitle: "Our Best Deal for US Importers & Customs Brokers:",
   fine: `Billed yearly: ${SALE.percentOff}% off your first year, then the regular annual price. 30-day money-back guarantee. Cancel anytime.`,
 }
 
