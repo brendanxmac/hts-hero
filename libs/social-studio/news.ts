@@ -167,6 +167,31 @@ export const newsFacts = (u: UpdateRow) =>
     `Summary: ${u.summary}`,
   ].join("\n")
 
+// A pill over the headline: the news in two words
+const KICKER: Partial<Record<Kind, string>> = {
+  new_tariff: "New tariff",
+  rate_change: "Rate change",
+  scope_change: "Scope change",
+  exclusion: "Exclusion",
+  pause: "Paused",
+  end: "Tariff ends",
+  deadline: "Deadline",
+  guidance: "CBP guidance",
+  investigation: "Investigation",
+  deal: "Trade deal",
+}
+
+// The alert layout's question to the people this touches: "Importing steel from Canada?"
+const newsHook = (products: string | null, countries: string[]) => {
+  const names = countries.map((c) => postCountry(c).name)
+  const from = names.length === 0 || names.length > 3 ? "" : ` from ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`}`
+  // The first of the products named, when it's short enough to ask about
+  const first = products?.split(/,|;| and /)[0].trim() ?? ""
+  const what = first && first.length <= 40 ? first.charAt(0).toLowerCase() + first.slice(1) : ""
+  if (what) return `Importing ${what}${from}?`
+  return from ? `Importing${from}?` : "Do you import into the US?"
+}
+
 const shortTitle = (title: string) => (title.length <= 90 ? title : `${title.slice(0, 89).replace(/\s+\S*$/, "")}…`)
 
 // The summary's opening, for under the headline when Claude hasn't written one: its first
@@ -208,6 +233,8 @@ export const newsPost = (u: UpdateRow, theme: Theme, words: NewsWords = {}, offi
     imports: imports && imports.value > 0 ? imports : undefined,
     htsCount: namedCodes(u).length || undefined,
     slug: u.slug,
+    kicker: KICKER[u.kind] ?? "",
+    hook: newsHook(u.products, countries),
   }
   const phase = newsPhase(u)
   return {

@@ -154,7 +154,9 @@ export const captionsFor = <T extends TemplateId>(template: T, props: TemplatePr
         `Authority: ${p.authority} (${p.kindLabel.toLowerCase()})`,
       ]
       const link = `https://htshero.com/tariff-updates/${p.slug}`
-      const hook = p.headline.includes(p.authority) ? p.headline : `${p.authority}: ${p.headline}`
+      const titled = p.headline.includes(p.authority) ? p.headline : `${p.authority}: ${p.headline}`
+      // The alert layout leads with its question to importers
+      const hook = p.layout === "alert" && p.hook ? `${p.hook} ${titled}` : titled
       // X: the hook, the facts that fit, the link (X counts any link as 23 characters)
       const facts = [
         rate,

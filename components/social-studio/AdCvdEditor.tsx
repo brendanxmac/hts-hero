@@ -1,11 +1,11 @@
 "use client"
 
-import { ReactNode, useState } from "react"
-import toast from "react-hot-toast"
-import { accentColor, LAUNCH_COLORS, Theme, toneColor, PALETTES } from "@/social/brand"
-import type { AdCvdBackdrop, AdCvdLayout, AdCvdProps, AdCvdRate, LaunchColor, PostCountry } from "@/social/types"
+import { useState } from "react"
+import type { Theme } from "@/social/brand"
+import type { AdCvdLayout, AdCvdProps, AdCvdRate, PostCountry } from "@/social/types"
 import { Countries } from "@/constants/countries"
 import { btn, inputCls, Segmented } from "../hts-revision-diff/ui"
+import { BackdropPicker, ColorPicker, Group, Presets, saveLook, savedLook, Section, ShowToggles, Slider, Text } from "./LookEditor"
 
 // Every part of an AD/CVD post, editable in the studio: one-click looks, the layout, backdrop and
 // color, which parts show, every word, where the case stands, and each rate row. A look can be
@@ -36,13 +36,7 @@ const LOOK_KEYS = [
 type Look = Partial<Pick<AdCvdProps, (typeof LOOK_KEYS)[number]>>
 
 // The look kept in this browser, if any
-export const savedAdcvdLook = (): Look => {
-  try {
-    return JSON.parse(localStorage.getItem(ADCVD_LOOK_STORE) ?? "{}") as Look
-  } catch {
-    return {}
-  }
-}
+export const savedAdcvdLook = (): Look => savedLook<Look>(ADCVD_LOOK_STORE)
 
 const ALL_ON: Look = {
   showStatus: true,
@@ -85,7 +79,7 @@ const PRESETS: { label: string; about: string; look: Look }[] = [
   },
 ]
 
-const SHOWS: { key: keyof Look; label: string }[] = [
+const SHOWS: { key: keyof AdCvdProps & string; label: string }[] = [
   { key: "showStatus", label: "Where it stands" },
   { key: "showDek", label: "Summary" },
   { key: "showTrack", label: "Case track" },
@@ -104,48 +98,10 @@ const countryOf = (code: string): PostCountry => {
   return { code: iso, name: c?.name ?? iso, flag: c?.flag ?? "" }
 }
 
-// A labelled group that isn't a <label> (a label passes its clicks to its first button)
-const Group = ({ label, children, className = "" }: { label: ReactNode; children: ReactNode; className?: string }) => (
-  <div className={`flex flex-col gap-1.5 ${className}`}>
-    <span className="text-xs font-medium text-base-content/70 tracker:text-sm tracker:font-semibold tracker:text-base-content">{label}</span>
-    {children}
-  </div>
-)
-
-const Section = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => (
-  <details open={open} className="group rounded-lg border border-base-content/10 tracker:rounded-xl tracker:border-base-300">
-    <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-semibold">
-      {title}
-      <span className="text-base-content/40 transition group-open:rotate-90">›</span>
-    </summary>
-    <div className="flex flex-col gap-3 border-t border-base-content/10 px-3 py-3 tracker:border-base-300">{children}</div>
-  </details>
-)
-
-const Text = ({ label, value, onChange, area, placeholder }: { label: string; value: string; onChange: (v: string) => void; area?: boolean; placeholder?: string }) => (
-  <label className="flex flex-col gap-1.5">
-    <span className="flex items-center justify-between text-xs font-medium text-base-content/70 tracker:text-sm tracker:font-semibold tracker:text-base-content">
-      {label}
-      <span className="font-normal text-base-content/35">{value.length} chars</span>
-    </span>
-    {area ? (
-      <textarea
-        className="textarea min-h-16 w-full border-base-content/15 text-sm leading-snug tracker:rounded-xl tracker:border-base-300"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    ) : (
-      <input className={`${inputCls} w-full`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-    )}
-  </label>
-)
-
 export default function AdCvdEditor({ props, onProps }: { props: AdCvdProps; onProps: (props: AdCvdProps) => void }) {
   const set = (patch: Partial<AdCvdProps>) => onProps({ ...props, ...patch })
   const [countriesText, setCountriesText] = useState(props.countries.map((c) => c.code).join(", "))
   const theme = props.theme as Theme
-  const autoColor = toneColor(PALETTES[theme], props.tone)
 
   const setRate = (i: number, patch: Partial<AdCvdRate>) => set({ rates: props.rates.map((r, j) => (j === i ? { ...r, ...patch } : r)) })
   const moveRate = (i: number, by: number) => {
@@ -155,31 +111,9 @@ export default function AdCvdEditor({ props, onProps }: { props: AdCvdProps; onP
     set({ rates: next })
   }
 
-  const saveLook = () => {
-    const look = Object.fromEntries(LOOK_KEYS.map((k) => [k, props[k]]))
-    try {
-      localStorage.setItem(ADCVD_LOOK_STORE, JSON.stringify(look))
-      toast.success("New AD/CVD posts will start with this look")
-    } catch {
-      toast.error("Couldn't save in this browser")
-    }
-  }
-
   return (
     <div className="flex flex-col gap-3">
-      <Group label="Looks">
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map((pr) => (
-            <button key={pr.label} className={btn.xsSecondary} title={pr.about} onClick={() => set(pr.look)}>
-              {pr.label}
-            </button>
-          ))}
-          <span className="mx-1 w-px self-stretch bg-base-content/10" />
-          <button className={btn.xsGhost} title="Start new AD/CVD posts with this look (kept in this browser)" onClick={saveLook}>
-            Save as my default
-          </button>
-        </div>
-      </Group>
+      <Presets presets={PRESETS} onPick={(look) => set(look)} onSave={() => saveLook(ADCVD_LOOK_STORE, Object.fromEntries(LOOK_KEYS.map((k) => [k, props[k]])), "AD/CVD")} />
 
       <Section title="Layout & Color" open>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -194,84 +128,23 @@ export default function AdCvdEditor({ props, onProps }: { props: AdCvdProps; onP
               ]}
             />
           </Group>
-          <Group label="Backdrop">
-            <Segmented<AdCvdBackdrop>
-              value={props.backdrop ?? "plain"}
-              onChange={(backdrop) => set({ backdrop })}
-              options={[
-                { value: "plain", label: "Plain" },
-                { value: "glow", label: "Glow" },
-                { value: "grid", label: "Grid" },
-                { value: "solid", label: "Solid", title: "White type on a solid color" },
-              ]}
-            />
-          </Group>
-          <Group label="Color">
-            <div className="flex gap-1.5">
-              <button
-                title="Auto: red when duties rise, green when they end, amber for a petition"
-                aria-pressed={!props.accent}
-                onClick={() => set({ accent: undefined })}
-                className={`flex h-7 items-center gap-1 rounded-full border-2 px-2 text-[11px] font-semibold transition ${!props.accent ? "border-base-content ring-2 ring-base-content/20" : "border-base-content/15"}`}
-              >
-                <span className="h-3.5 w-3.5 rounded-full" style={{ background: autoColor }} /> Auto
-              </button>
-              {LAUNCH_COLORS.map((c) => {
-                const on = props.accent === c.value
-                return (
-                  <button
-                    key={c.value}
-                    title={c.label}
-                    aria-label={c.label}
-                    aria-pressed={on}
-                    onClick={() => set({ accent: c.value as LaunchColor })}
-                    className={`h-7 w-7 rounded-full border-2 transition ${on ? "border-base-content ring-2 ring-base-content/20" : "border-transparent hover:scale-110"}`}
-                    style={{ background: accentColor(theme, c.value) }}
-                  />
-                )
-              })}
-            </div>
-          </Group>
+          <BackdropPicker value={props.backdrop} onChange={(backdrop) => set({ backdrop })} />
+          <ColorPicker
+            theme={theme}
+            tone={props.tone}
+            value={props.accent}
+            onChange={(accent) => set({ accent })}
+            autoHint="Auto: red when duties rise, green when they end, amber for a petition"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <label className="flex items-center gap-3 text-sm">
-            <span className="text-xs font-medium text-base-content/70">Headline size</span>
-            <input
-              type="range"
-              min={0.7}
-              max={1.4}
-              step={0.05}
-              value={props.headlineScale ?? 1}
-              onChange={(e) => set({ headlineScale: Number(e.target.value) })}
-              className="range range-xs w-40"
-            />
-            <span className="w-10 text-xs text-base-content/50">{Math.round((props.headlineScale ?? 1) * 100)}%</span>
-          </label>
-          <label className="flex items-center gap-3 text-sm">
-            <span className="text-xs font-medium text-base-content/70">Rate rows</span>
-            <input
-              type="range"
-              min={1}
-              max={6}
-              step={1}
-              value={props.maxRates ?? 5}
-              onChange={(e) => set({ maxRates: Number(e.target.value) })}
-              className="range range-xs w-28"
-            />
-            <span className="w-6 text-xs text-base-content/50">{props.maxRates ?? "Auto"}</span>
-          </label>
+          <Slider label="Headline size" value={props.headlineScale ?? 1} min={0.7} max={1.4} step={0.05} onChange={(headlineScale) => set({ headlineScale })} shown={`${Math.round((props.headlineScale ?? 1) * 100)}%`} />
+          <Slider label="Rate rows" value={props.maxRates ?? 5} min={1} max={6} step={1} onChange={(maxRates) => set({ maxRates })} shown={String(props.maxRates ?? "Auto")} />
         </div>
       </Section>
 
       <Section title="Show" open>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-          {SHOWS.map((s) => (
-            <label key={s.key} className="flex cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" className="toggle toggle-xs" checked={props[s.key] !== false} onChange={(e) => set({ [s.key]: e.target.checked })} />
-              {s.label}
-            </label>
-          ))}
-        </div>
+        <ShowToggles props={props} shows={SHOWS} set={set} />
       </Section>
 
       <Section title="Words" open>

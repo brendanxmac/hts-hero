@@ -149,7 +149,29 @@ export interface NewsProps extends PostBase {
   imports?: { value: number; year: number } // US imports under the codes named, Census
   htsCount?: number // HTS codes the action names (Chapter 99 left out)
   slug: string
+  // The look, all optional (the defaults are the "wire" look). See News.tsx.
+  layout?: NewsLayout
+  backdrop?: PostBackdrop
+  accent?: LaunchColor // unset: the tone's color (red when tariffs rise, green when they fall)
+  headlineScale?: number // 0.7–1.4
+  kicker?: string // a pill over the headline ("Rate hike"); empty hides it
+  hook?: string // the "alert" layout's opening question ("Importing steel from Canada?")
+  cta?: string
+  ctaUrl?: string
+  showStatus?: boolean
+  showDek?: boolean
+  showRate?: boolean
+  showCountries?: boolean
+  showHts?: boolean
+  showDate?: boolean
+  showImports?: boolean
+  showProducts?: boolean
+  showCta?: boolean
 }
+
+// The News post's layouts: the wire alert (headline, facts), the rate change huge, or a question
+// to the importers it touches with a big call to action
+export type NewsLayout = "wire" | "rate" | "alert"
 
 // One AD/CVD case's rates, as Commerce set them (dumping margins or subsidy rates, never a duty
 // amount)
@@ -203,7 +225,8 @@ export interface AdCvdProps extends PostBase {
 // importers of the product with a big call to action
 export type AdCvdLayout = "case" | "rate" | "alert"
 // Behind the post: the plain ground, a glow of the accent, a fine grid, or the accent itself
-export type AdCvdBackdrop = "plain" | "glow" | "grid" | "solid"
+export type PostBackdrop = "plain" | "glow" | "grid" | "solid"
+export type AdCvdBackdrop = PostBackdrop
 
 // One part of an odd rate, worked out on the standard shipment, or the question the calculator
 // asks to work it out

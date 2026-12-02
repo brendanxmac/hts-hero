@@ -7,10 +7,11 @@ import { accentColor, Format, FORMATS, FPS, LAUNCH_COLORS, Theme } from "@/socia
 import type { Captions } from "@/social/captions"
 import { COMPONENTS } from "@/social/components"
 import { postFrames, TEMPLATES } from "@/social/registry"
-import type { AdCvdProps, Post, SourceLink, TemplateId } from "@/social/types"
+import type { AdCvdProps, NewsProps, Post, SourceLink, TemplateId } from "@/social/types"
 import { btn, Field, inputCls, Panel, Spinner } from "../hts-revision-diff/ui"
 import { renderPostInBrowser } from "./renderInBrowser"
 import AdCvdEditor from "./AdCvdEditor"
+import NewsEditor from "./NewsEditor"
 
 // One post in the studio: its live preview, the words you can rewrite, its captions, and
 // PNG/MP4 downloads rendered in the browser.
@@ -58,14 +59,8 @@ const EDITABLE: Record<TemplateId, { key: string; label: string }[]> = {
     { key: "product", label: "Product" },
     { key: "reveal", label: "Answer line" },
   ],
-  News: [
-    { key: "headline", label: "Headline" },
-    { key: "dek", label: "Summary" },
-    { key: "rateBefore", label: "Rate before" },
-    { key: "rateAfter", label: "Rate after" },
-    { key: "rateNote", label: "Rate applies to" },
-    { key: "products", label: "What" },
-  ],
+  // Edited in full by NewsEditor
+  News: [],
   // Edited in full by AdCvdEditor
   AdCvd: [],
   OddRate: [
@@ -269,7 +264,8 @@ export default function PostCard({
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           {about}
           {post.template === "AdCvd" && <AdCvdEditor key={`${post.key}-editor`} props={post.props as AdCvdProps} onProps={(next) => onProps(next as Post["props"])} />}
-          {post.template !== "AdCvd" && ("accent" in props || "showVisual" in props) && (
+          {post.template === "News" && <NewsEditor key={`${post.key}-editor`} props={post.props as NewsProps} onProps={(next) => onProps(next as Post["props"])} />}
+          {post.template !== "AdCvd" && post.template !== "News" && ("accent" in props || "showVisual" in props) && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               {"accent" in props && (
                 // Not a Field: a <label> would pass its clicks to the first swatch

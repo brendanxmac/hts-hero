@@ -14,6 +14,7 @@ import IdeaCard from "./IdeaCard"
 import PostCard from "./PostCard"
 import MarketingEmails from "./MarketingEmails"
 import { savedAdcvdLook } from "./AdCvdEditor"
+import { savedNewsLook } from "./NewsEditor"
 
 // Makes branded posts from the tariff engine, Census data and the /tariff-updates feed. Ideas:
 // what the miners and Claude find worth posting, only when you click Find ideas, and never
@@ -218,7 +219,8 @@ export default function SocialStudio() {
         `${data.ideas.length} ideas from ${data.shortlisted} shortlisted of ${data.candidates} candidates${data.usage ? ` · this run cost ${money(data.usage.cost_usd)} in Claude usage` : ""}`,
         ...data.warnings,
       ])
-      setIdeas(data.ideas.map((idea: Idea) => ({ ...idea, props: { ...idea.props, theme } as Idea["props"] })))
+      const newsLook = savedNewsLook()
+      setIdeas(data.ideas.map((idea: Idea) => ({ ...idea, props: { ...idea.props, ...(idea.template === "News" ? newsLook : {}), theme } as Idea["props"] })))
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -252,7 +254,8 @@ export default function SocialStudio() {
       const res = await fetch("/api/social-studio/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "news", slug, theme }) })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? res.statusText)
-      setNewsIdea(slug, data.idea)
+      // Starts with the look saved in this browser, if one was
+      setNewsIdea(slug, { ...data.idea, props: { ...data.idea.props, ...savedNewsLook() } })
       if (data.costUsd !== null) toast.success(`Post made · Claude ${money(data.costUsd)}`)
       data.notes.forEach((n: string) => toast(n))
     } catch (e) {
