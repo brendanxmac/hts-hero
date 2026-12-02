@@ -18,6 +18,7 @@ export const TEMPLATES: Record<TemplateId, { label: string; seconds: number; abo
   TopList: { label: "Top list", seconds: 6, about: "Any ranked list of facts" },
   Quiz: { label: "Guess the tariff", seconds: 7, about: "A question, a countdown, the answer (for Reels and Shorts)" },
   News: { label: "Tariff news", seconds: 6, about: "A tariff action from /tariff-updates, with where it stands" },
+  AdCvd: { label: "AD/CVD case", seconds: 6, about: "An AD/CVD action from /tariff-updates: the case track, the rates Commerce set, who it touches" },
   OddRate: { label: "Odd rate", seconds: 7, about: "A rate the HTS charges in an odd way, word for word, and how HTS Hero works it out" },
   // Their scene lengths add up to these (templates/launch)
   LaunchTeaser: { label: "Launch teaser", seconds: teaserSeconds(), about: "Duty Guard coming soon: a hook, the punch, a product visual, the reveal" },

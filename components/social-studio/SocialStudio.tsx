@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/Select"
 import IdeaCard from "./IdeaCard"
 import PostCard from "./PostCard"
 import MarketingEmails from "./MarketingEmails"
+import { savedAdcvdLook } from "./AdCvdEditor"
 
 // Makes branded posts from the tariff engine, Census data and the /tariff-updates feed. Ideas:
 // what the miners and Claude find worth posting, only when you click Find ideas, and never
@@ -20,9 +21,11 @@ import MarketingEmails from "./MarketingEmails"
 // Product, Country, Facts and Odd rates: make posts by hand. Every number is computed; you edit the words,
 // then download PNGs or MP4s (rendered in the browser). Duty Guard Launch: the launch teasers and
 // videos (social/launch.ts), edited and kept in this browser. Marketing Emails: pick an email from
-// emails/marketing/, write its subject and preview, and send it (MarketingEmails.tsx).
+// emails/marketing/, write its subject and preview, and send it (MarketingEmails.tsx). AD/CVD: a
+// post for any AD/CVD action the AD/CVD processing turned into a tariff update, made in a second
+// from the stored notices and cases (libs/social-studio/adcvd.ts; no Claude call).
 
-type Tab = "ideas" | "news" | "product" | "country" | "facts" | "odd" | "launch" | "emails"
+type Tab = "ideas" | "news" | "adcvd" | "product" | "country" | "facts" | "odd" | "launch" | "emails"
 
 // Launch edits in this browser: per post, only the fields changed from the draft
 const LAUNCH_STORE = "content-studio:launch:v2"
@@ -61,6 +64,16 @@ interface NewsRow {
   phase: "announced" | "in-effect"
   score: number | null
   idea?: Idea // the post made for it on this page, if any
+}
+
+interface AdcvdRow {
+  slug: string
+  title: string
+  last_activity_at: string
+  countries: string[]
+  event_label: string
+  top_rate: string | null
+  cases: number
 }
 
 interface Built {
@@ -133,6 +146,11 @@ export default function SocialStudio() {
   const [oddQuery, setOddQuery] = useState("")
   const [oddPicked, setOddPicked] = useState<string | null>(null)
   const [launch, setLaunch] = useState<Post[]>(LAUNCH_POSTS)
+  const [adcvd, setAdcvd] = useState<AdcvdRow[] | null>(null)
+  const [adcvdQuery, setAdcvdQuery] = useState("")
+  // AD/CVD posts made on this page, by update slug; the open one shows under the list
+  const [adcvdPosts, setAdcvdPosts] = useState<Record<string, Post>>({})
+  const [adcvdSlug, setAdcvdSlug] = useState<string | null>(null)
 
   // Launch edits live in this browser: read once, saved on every change. Only the fields that
   // differ from the drafts in social/launch.ts are kept, so a rewritten draft still shows wherever
@@ -172,6 +190,14 @@ export default function SocialStudio() {
       })
       .catch((e) => setError(e.message))
   }, [tab, news])
+
+  useEffect(() => {
+    if (tab !== "adcvd" || adcvd) return
+    fetch("/api/social-studio/adcvd", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => (d.updates ? setAdcvd(d.updates) : setError(d.error)))
+      .catch((e) => setError(e.message))
+  }, [tab, adcvd])
 
   useEffect(() => {
     if (tab !== "odd" || oddRates) return
@@ -236,6 +262,25 @@ export default function SocialStudio() {
     }
   }
 
+  // A post for one AD/CVD update: no Claude call, so it's made in about a second
+  const makeAdcvd = async (slug: string) => {
+    setAdcvdSlug(slug)
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/social-studio/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "adcvd", slug, theme }) })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? res.statusText)
+      // Starts with the look saved in this browser, if one was
+      const post = data.posts[0] as Post
+      setAdcvdPosts((all) => ({ ...all, [slug]: { ...post, props: { ...post.props, ...savedAdcvdLook() } } as Post }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const setNewsIdea = (slug: string, idea: Idea) => setNews((rows) => rows && rows.map((r) => (r.slug === slug ? { ...r, idea } : r)))
 
   const buildProduct = (preset?: (typeof PRODUCT_PRESETS)[number]) => {
@@ -252,6 +297,7 @@ export default function SocialStudio() {
     setTheme(next)
     setBuilt((b) => b && { ...b, posts: b.posts.map((p) => withTheme(p, next)) })
     setIdeas((list) => list && list.map((idea) => ({ ...idea, props: { ...idea.props, theme: next } as Idea["props"] })))
+    setAdcvdPosts((all) => Object.fromEntries(Object.entries(all).map(([slug, p]) => [slug, withTheme(p, next)])))
     setNews((rows) => rows && rows.map((r) => (r.idea ? { ...r, idea: { ...r.idea, props: { ...r.idea.props, theme: next } as Idea["props"] } } : r)))
     editLaunch(launch.map((p) => withTheme(p, next)))
   }
@@ -294,7 +340,7 @@ export default function SocialStudio() {
             <Cost claude="under 1¢" /> <b>Make post</b> or <b>Remake</b> on the News tab
           </p>
           <p>
-            <Cost /> Everything else: the Product, Country, Facts and Odd Rates tabs, previews, editing, and PNG and MP4 downloads
+            <Cost /> Everything else: the AD/CVD, Product, Country, Facts and Odd Rates tabs, previews, editing, and PNG and MP4 downloads
             (rendered in your browser)
           </p>
           <p className="text-xs">Claude calls are billed to the Anthropic API key (ANTHROPIC_API_KEY), not a Claude subscription.</p>
@@ -308,6 +354,7 @@ export default function SocialStudio() {
           tabs={[
             { value: "ideas", label: "Ideas", count: ideas?.length },
             { value: "news", label: "News" },
+            { value: "adcvd", label: "AD/CVD" },
             { value: "product", label: "Product" },
             { value: "country", label: "Country" },
             { value: "facts", label: "Facts" },
@@ -423,6 +470,95 @@ export default function SocialStudio() {
             <IdeaCard key={open.slug} idea={open.idea} format={format} onChange={(next) => setNewsIdea(open.slug, next)} />
           </>
         ) : null
+      })()}
+
+      {tab === "adcvd" && (() => {
+        const q = adcvdQuery.trim().toLowerCase()
+        const shown = (adcvd ?? []).filter((u) => !q || `${u.title} ${u.event_label} ${u.countries.join(" ")}`.toLowerCase().includes(q))
+        const open = adcvdSlug ? adcvdPosts[adcvdSlug] : undefined
+        return (
+          <>
+            <Panel
+              title="AD/CVD Actions, Last 90 Days"
+              count={adcvd ? shown.length : undefined}
+              actions={
+                <div className="flex items-center gap-2">
+                  <input className={`${inputCls} w-56`} value={adcvdQuery} onChange={(e) => setAdcvdQuery(e.target.value)} placeholder="Search: plywood, CN, final…" />
+                  <Cost />
+                </div>
+              }
+              bodyClassName="divide-y divide-base-content/10 tracker:divide-base-300"
+            >
+              {!adcvd && !error && (
+                <div className="p-4">
+                  <Spinner />
+                </div>
+              )}
+              {error && (
+                <div className="p-4">
+                  <Callout tone="error">{error}</Callout>
+                </div>
+              )}
+              {adcvd && shown.length === 0 && (
+                <div className="p-4">
+                  <EmptyState title="No AD/CVD actions">{q ? "Try another search." : "None in the last 90 days. Process a month on /adcvd to add some."}</EmptyState>
+                </div>
+              )}
+              {shown.map((u) => {
+                const made = adcvdPosts[u.slug]
+                const isOpen = adcvdSlug === u.slug && !!made
+                return (
+                  <div key={u.slug} className={`flex items-center gap-4 px-4 py-2.5 text-sm tracker:px-6 tracker:py-3 ${adcvdSlug === u.slug ? "bg-base-content/[0.04] tracker:bg-tt-soft-high" : ""}`}>
+                    <span className="w-20 shrink-0 text-xs text-base-content/45">
+                      {new Date(u.last_activity_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium" title={u.title}>
+                        {u.title}
+                      </div>
+                      <div className="text-xs text-base-content/50">
+                        {u.event_label}
+                        {u.countries.length ? ` · ${u.countries.join(", ")}` : ""}
+                        {u.cases ? ` · ${u.cases} case${u.cases === 1 ? "" : "s"}` : ""}
+                      </div>
+                    </div>
+                    {u.top_rate && (
+                      <Pill tone="warning" title="Highest rate Commerce set in this proceeding">
+                        Up to {u.top_rate}
+                      </Pill>
+                    )}
+                    {made ? (
+                      <>
+                        <button className={btn.xsSecondary} onClick={() => setAdcvdSlug(isOpen ? null : u.slug)}>
+                          {isOpen ? "Close" : "Open post"}
+                        </button>
+                        <button className={btn.xsGhost} disabled={loading} title="Make it again from the data (drops your edits)" onClick={() => makeAdcvd(u.slug)}>
+                          {loading && adcvdSlug === u.slug && <Spinner />} Remake
+                        </button>
+                      </>
+                    ) : (
+                      <button className={btn.xsSecondary} disabled={loading} onClick={() => makeAdcvd(u.slug)}>
+                        {loading && adcvdSlug === u.slug && <Spinner />} Make post
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </Panel>
+            {open && (
+              <>
+                {viewBar}
+                <PostCard
+                  key={open.key}
+                  post={open}
+                  format={format}
+                  captions={captionsFor(open.template, open.props)}
+                  onProps={(props) => setAdcvdPosts((all) => ({ ...all, [adcvdSlug!]: { ...open, props } as Post }))}
+                />
+              </>
+            )}
+          </>
+        )
       })()}
 
       {tab === "product" && (
@@ -628,7 +764,7 @@ export default function SocialStudio() {
 
       {tab === "emails" && <MarketingEmails />}
 
-      {tab !== "ideas" && tab !== "news" && tab !== "launch" && tab !== "emails" && built && (
+      {tab !== "ideas" && tab !== "news" && tab !== "adcvd" && tab !== "launch" && tab !== "emails" && built && (
         <>
           {viewBar}
           <div className="text-sm font-medium text-base-content/60">

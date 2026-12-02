@@ -151,6 +151,60 @@ export interface NewsProps extends PostBase {
   slug: string
 }
 
+// One AD/CVD case's rates, as Commerce set them (dumping margins or subsidy rates, never a duty
+// amount)
+export interface AdCvdRate {
+  country: PostCountry
+  law: "AD" | "CVD"
+  rate: string // "11.6–142.11%", "88.96%"
+  allOthers?: string // "43.43%"
+}
+
+// An AD/CVD action from /tariff-updates (an investigation, an order, a five-year review): where the
+// case stands, the rates Commerce set, and who it touches
+export interface AdCvdProps extends PostBase {
+  headline: string
+  dek?: string
+  eventLabel: string // "Final determination"
+  laws: string // "Antidumping + countervailing"
+  tone: Tone
+  step: number // on the case track: 0 petition, 1 investigation, 2 preliminary, 3 final, 4 order
+  ended?: boolean // the investigation ended or the order was revoked
+  product: string
+  countries: PostCountry[]
+  rates: AdCvdRate[] // at most 6, highest first
+  topRate?: string // the highest rate set, "142.11%"
+  imports?: { value: number; year: number } // US imports under the scope's codes from these countries, Census
+  htsCount?: number // HTS codes the scope names
+  caseNumbers: string[]
+  slug: string
+  // The look, all optional (the defaults are the "case file" look). See AdCvd.tsx.
+  layout?: AdCvdLayout
+  backdrop?: AdCvdBackdrop
+  accent?: LaunchColor // unset: the tone's color (red for new duties, green when they end)
+  headlineScale?: number // 0.7–1.4
+  maxRates?: number // rate rows shown, 1–6
+  kicker?: string // a pill over the headline ("New rates"); empty hides it
+  hook?: string // the "alert" layout's opening question ("Importing plywood from China?")
+  rateLabel?: string // over the rates ("Rates Commerce set")
+  cta?: string // the call to action ("Are your imports covered? Check free")
+  ctaUrl?: string // shown on the call to action ("htshero.com")
+  showStatus?: boolean
+  showDek?: boolean
+  showTrack?: boolean
+  showRates?: boolean
+  showCountries?: boolean
+  showImports?: boolean
+  showHts?: boolean
+  showCta?: boolean
+}
+
+// The AD/CVD post's layouts: the case file (track, rates, facts), one huge rate, or a question to
+// importers of the product with a big call to action
+export type AdCvdLayout = "case" | "rate" | "alert"
+// Behind the post: the plain ground, a glow of the accent, a fine grid, or the accent itself
+export type AdCvdBackdrop = "plain" | "glow" | "grid" | "solid"
+
 // One part of an odd rate, worked out on the standard shipment, or the question the calculator
 // asks to work it out
 export interface OddRateStep {
@@ -281,6 +335,7 @@ export type TemplateId =
   | "TopList"
   | "Quiz"
   | "News"
+  | "AdCvd"
   | "OddRate"
   | "LaunchTeaser"
   | "LaunchVideo"
@@ -300,6 +355,7 @@ export interface TemplatePropsMap {
   TopList: TopListProps
   Quiz: QuizProps
   News: NewsProps
+  AdCvd: AdCvdProps
   OddRate: OddRateProps
   LaunchTeaser: LaunchTeaserProps
   LaunchVideo: LaunchVideoProps

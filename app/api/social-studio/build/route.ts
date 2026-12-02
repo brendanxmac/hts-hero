@@ -3,9 +3,12 @@ import { requireSocialStudio } from "@/libs/social-studio/access"
 import { errorResponse } from "@/libs/hts-revision-diff/route-helpers"
 import { DutyInputError } from "@/libs/mcp/duty"
 import { buildCountryPosts, buildFactPosts, buildOddRatePosts, buildOddRatesRoundup, buildProductPosts, FACT_KINDS, FactKind } from "@/libs/social-studio/build"
+import { adcvdPost } from "@/libs/social-studio/adcvd"
 import { newsIdea, newsPost, officialSources, UPDATE_COLUMNS, UpdateRow, writeNewsWords } from "@/libs/social-studio/news"
 
 export const dynamic = "force-dynamic"
+// Next caches supabase-js fetches in route handlers; AD/CVD data must be fresh
+export const fetchCache = "force-no-store"
 
 // Posts made by hand: from a product, a country, a fact across the schedule, or an odd rate
 export async function POST(req: NextRequest) {
@@ -32,6 +35,10 @@ export async function POST(req: NextRequest) {
       // Shown as an idea on the News tab; not stored
       const post = newsPost(update, theme, words, await officialSources(db, update))
       return NextResponse.json({ title: update.title, posts: [post], notes, idea: newsIdea(update, post), costUsd })
+    }
+    if (body.mode === "adcvd") {
+      const post = await adcvdPost(db, String(body.slug ?? ""), theme)
+      return NextResponse.json({ title: post.title, posts: [post], notes: [] })
     }
     if (body.mode === "odd-rate") {
       return NextResponse.json(await buildOddRatePosts({ htsCode: String(body.htsCode ?? ""), column: body.column === "other" ? "other" : "general", theme }))
