@@ -15,10 +15,10 @@ export const preview = `Last chance. Our Black Friday sale ends tomorrow at 11:5
 
 const COPY = {
   eyebrow: `${SALE.name} · Ends Tomorrow`,
-  title: `Last Chance: ${SALE.percentOff}% Off Ends Tomorrow`,
+  title: `${SALE.percentOff}% Off Ends Tomorrow`,
   intro:
-    "This is our last reminder. Our Black Friday sale ends tomorrow, Thursday, December 3 at 11:59pm ET. After that, annual plans go back to their regular price.",
-  featuresTitle: "Our Best Deal for US Importers & Customs Brokers:",
+    "",
+  featuresTitle: "Unlock Tariff Intelligence & Savings:",
   offer: `Every annual plan is ${SALE.percentOff}% off for the first year.`,
   button: `Get ${SALE.percentOff}% Off Before It Ends →`,
   fine: `Billed yearly: ${SALE.percentOff}% off your first year, then the regular annual price. 30-day money-back guarantee. Cancel anytime.`,
