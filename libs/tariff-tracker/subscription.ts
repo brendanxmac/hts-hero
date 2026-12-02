@@ -60,20 +60,24 @@ export const trackerPlanChangeFlow = async (
   customerId: string,
   to: TrackerPlan["plan"] | null,
   returnUrl: string,
-  billing?: Billing
+  billing?: Billing,
+  // A sale's coupon (libs/black-friday.ts), for a change to an annual plan while the sale is on
+  saleCoupon?: string | null
 ): Promise<Stripe.BillingPortal.SessionCreateParams.FlowData[]> => {
   const found = await findSubscription(customerId);
   if (!found || found.sub.cancel_at_period_end || found.sub.cancel_at) return [];
   const after_completion = { type: "redirect" as const, redirect: { return_url: returnUrl } };
   const picker = { type: "subscription_update" as const, subscription_update: { subscription: found.sub.id }, after_completion };
-  const price = to ? await trackerPriceId(to, billing ?? found.billing) : undefined;
+  const toBilling = billing ?? found.billing;
+  const price = to ? await trackerPriceId(to, toBilling) : undefined;
   if (!price || price === found.item.price.id) return [picker];
-  return [
-    {
-      type: "subscription_update_confirm",
-      subscription_update_confirm: { subscription: found.sub.id, items: [{ id: found.item.id, price, quantity: 1 }] },
-      after_completion,
-    },
-    picker,
-  ];
+  const confirm = (discounts?: { coupon: string }[]) => ({
+    type: "subscription_update_confirm" as const,
+    subscription_update_confirm: { subscription: found.sub.id, items: [{ id: found.item.id, price, quantity: 1 }], ...(discounts ? { discounts } : {}) },
+    after_completion,
+  });
+  // The portal bills a change right away (always_invoice), so the coupon comes off what's due
+  // today. If Stripe refuses the coupon, the same change without it, then the plan picker.
+  const coupon = saleCoupon && toBilling === "annual" ? saleCoupon : null;
+  return [...(coupon ? [confirm([{ coupon }])] : []), confirm(), picker];
 };

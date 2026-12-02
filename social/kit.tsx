@@ -189,6 +189,8 @@ export const Frame = ({
   source,
   asOf,
   children,
+  palette,
+  backdrop,
 }: {
   theme: Theme
   kind: string
@@ -196,8 +198,14 @@ export const Frame = ({
   source: string
   asOf: string
   children: ReactNode
+  // A post's own colors in place of the theme's (a post on a solid accent ground)
+  palette?: Palette
+  // Drawn over the ground, behind everything else (a glow, a grid)
+  backdrop?: ReactNode
 }) => {
-  const { p, u, tall, wide } = useLayout(theme)
+  const layout = useLayout(theme)
+  const { u, tall, wide } = layout
+  const p = palette ?? layout.p
   const pad = (wide ? 52 : 64) * u
   // Reels and Shorts lay their own buttons over the top and bottom of the video
   const safeTop = tall ? 150 : 0
@@ -213,8 +221,11 @@ export const Frame = ({
         display: "flex",
         flexDirection: "column",
         padding: `${pad + safeTop}px ${pad}px ${pad * 0.8 + safeBottom}px`,
+        // Its own stacking context, so a backdrop sits over the ground and under the post
+        zIndex: 0,
       }}
     >
+      {backdrop && <div style={{ position: "absolute", inset: 0, zIndex: -1, overflow: "hidden" }}>{backdrop}</div>}
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 12 * u, background: p.cobalt }} />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 * u }}>

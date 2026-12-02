@@ -1,4 +1,5 @@
 import type { ComponentType } from "react"
+import { AdCvd } from "./templates/AdCvd"
 import { BigNumber } from "./templates/BigNumber"
 import { DigestPromo } from "./templates/DigestPromo"
 import { CountrySnapshot } from "./templates/CountrySnapshot"
@@ -30,6 +31,7 @@ export const COMPONENTS: Record<TemplateId, ComponentType<any>> = {
   TopList,
   Quiz,
   News,
+  AdCvd,
   OddRate,
   LaunchTeaser,
   LaunchVideo,

@@ -45,6 +45,7 @@ const HEADLINE_KEY: Record<TemplateId, string> = {
   TopList: "headline",
   Quiz: "question",
   News: "headline",
+  AdCvd: "headline",
   OddRate: "headline",
   LaunchTeaser: "hook",
   LaunchVideo: "opener",

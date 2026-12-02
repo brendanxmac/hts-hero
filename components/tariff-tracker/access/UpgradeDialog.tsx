@@ -58,8 +58,9 @@ export const UpgradeDialog = ({ open, feature, access, onClose }: { open: boolea
   const [busy, setBusy] = useState<string | null>(null);
   const stats = useUpgradeStats();
   // A sale (libs/black-friday.ts): the checkout takes it off an annual plan's first year; a plan
-  // change goes through the billing portal, which has no coupon
-  const onSale = useSaleLive() && !changing;
+  // change to an annual plan gets the coupon on Stripe's confirm page (api/stripe/create-portal),
+  // off what's due today
+  const onSale = useSaleLive();
 
   useEffect(() => {
     if (open) setOffer(startOffer(feature, access));
@@ -165,12 +166,14 @@ export const UpgradeDialog = ({ open, feature, access, onClose }: { open: boolea
 
             <div className="flex flex-wrap items-center justify-center gap-3">
               <SegmentedControl<TrackerOffer> label="Offer" options={OFFERS} value={offer} onChange={setOffer} />
-              <DarkBillingSwitch billing={billing} onChange={setBilling} noSale={changing} />
+              <DarkBillingSwitch billing={billing} onChange={setBilling} />
             </div>
 
             {onSale && (
               <p className="m-0 rounded-2xl bg-warning/15 px-4 py-3 text-center text-sm font-semibold text-base-content ring-1 ring-warning/40">
-                {SALE.name}: {SALE.percentOff}% off your first year on every annual plan, until {SALE.endsLabel}.
+                {changing
+                  ? `${SALE.name}: ${SALE.percentOff}% off when you switch to an annual plan, until ${SALE.endsLabel}. Stripe takes it off what's due today.`
+                  : `${SALE.name}: ${SALE.percentOff}% off your first year on every annual plan, until ${SALE.endsLabel}.`}
                 {billing === "monthly" && " Switch to Annual to get it."}
               </p>
             )}
@@ -202,7 +205,6 @@ export const UpgradeDialog = ({ open, feature, access, onClose }: { open: boolea
                   onChoose={choose}
                   cta={cta}
                   busy={busy !== null}
-                  noSale={changing}
                 />
               ) : (
                 <PlanCards
@@ -216,7 +218,6 @@ export const UpgradeDialog = ({ open, feature, access, onClose }: { open: boolea
                   onChoose={choose}
                   cta={cta}
                   busy={busy !== null}
-                  noSale={changing}
                 />
               )}
             </div>

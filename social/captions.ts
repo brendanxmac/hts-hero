@@ -154,7 +154,9 @@ export const captionsFor = <T extends TemplateId>(template: T, props: TemplatePr
         `Authority: ${p.authority} (${p.kindLabel.toLowerCase()})`,
       ]
       const link = `https://htshero.com/tariff-updates/${p.slug}`
-      const hook = p.headline.includes(p.authority) ? p.headline : `${p.authority}: ${p.headline}`
+      const titled = p.headline.includes(p.authority) ? p.headline : `${p.authority}: ${p.headline}`
+      // The alert layout leads with its question to importers
+      const hook = p.layout === "alert" && p.hook ? `${p.hook} ${titled}` : titled
       // X: the hook, the facts that fit, the link (X counts any link as 23 characters)
       const facts = [
         rate,
@@ -180,6 +182,53 @@ export const captionsFor = <T extends TemplateId>(template: T, props: TemplatePr
           link,
           "",
           TAGS,
+        ].join("\n"),
+        x: xText,
+      }
+    }
+    case "AdCvd": {
+      const p = props as TemplatePropsMap["AdCvd"]
+      const shown = p.countries.slice(0, 8).map((c) => c.name)
+      const where = `${shown.join(", ")}${p.countries.length > shown.length ? ` +${p.countries.length - shown.length} more` : ""}`
+      const rateLines = p.rates.map((r) => `${r.country.flag} ${r.country.name} (${r.law}): ${r.rate}${r.allOthers ? `, all others ${r.allOthers}` : ""}`)
+      const lines = [
+        `Where it stands: ${p.eventLabel}`,
+        `Product: ${p.product}`,
+        ...(where ? [`Countries: ${where}`] : []),
+        ...(p.htsCount ? [`HTS codes in the scope: ${p.htsCount}`] : []),
+        ...(p.imports ? [`At stake: ${usd(p.imports.value)} of US imports in ${p.imports.year} under those codes`] : []),
+        ...(p.caseNumbers.length ? [`Case${p.caseNumbers.length > 1 ? "s" : ""}: ${p.caseNumbers.slice(0, 6).join(", ")}${p.caseNumbers.length > 6 ? " …" : ""}`] : []),
+      ]
+      const link = `https://htshero.com/tariff-updates/${p.slug}`
+      const facts = [
+        p.topRate ? `Rates up to ${p.topRate}` : "",
+        p.countries.length === 1 ? `${p.countries[0].flag} ${p.countries[0].name}` : p.countries.length ? `${p.countries.length} countries` : "",
+        p.htsCount ? `${p.htsCount} HTS codes` : "",
+      ].filter(Boolean)
+      const tail = `Check your HTS codes: ${link}`
+      const xLength = (t: string) => t.replace(link, "x".repeat(23)).length
+      const xHook = p.layout === "alert" && p.hook ? `${p.hook} ${p.headline}` : p.headline
+      let xText = `${xHook}\n\n${facts.join(" · ")}\n\n${tail}`
+      while (facts.length && xLength(xText) > 280) {
+        facts.pop()
+        xText = facts.length ? `${xHook}\n\n${facts.join(" · ")}\n\n${tail}` : `${xHook}\n\n${tail}`
+      }
+      // The alert layout leads with its question to importers
+      const opener = p.layout === "alert" && p.hook ? [p.hook, "", p.headline] : [p.headline]
+      return {
+        linkedin: [
+          ...opener,
+          ...(p.dek ? ["", p.dek] : []),
+          "",
+          ...lines.map((l) => `→ ${l}`),
+          ...(rateLines.length ? ["", "Rates Commerce set (dumping margins and subsidy rates, by exporter):", ...rateLines] : []),
+          "",
+          "AD/CVD scope is set by the written product description, not the HTS code alone, so your broker should confirm whether your goods are covered.",
+          "",
+          "See the official notices, every HTS code in the scope, and check your own codes:",
+          link,
+          "",
+          "#antidumping #tariffs #imports #customs",
         ].join("\n"),
         x: xText,
       }
