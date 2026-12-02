@@ -7,6 +7,7 @@ import { createCustomerPortal } from "@/libs/stripe";
 import { fetchUser } from "../../../../libs/supabase/user";
 import { isSellablePlan } from "@/libs/tariff-tracker/plan";
 import { trackerPlanChangeFlow } from "@/libs/tariff-tracker/subscription";
+import { isSaleLive, SALE_COUPON_ID } from "@/libs/black-friday";
 
 export async function POST(req: NextRequest) {
   try {
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
     const changeTo = typeof body.changePlan === "string" && isSellablePlan(body.changePlan) ? body.changePlan : null;
     const flows =
       tracker && body.changePlan
-        ? await trackerPlanChangeFlow(userProfile.stripe_customer_id, changeTo, withParam(body.returnUrl, "plan", "changed"), body.billing === "annual" || body.billing === "monthly" ? body.billing : undefined).catch((e): Stripe.BillingPortal.SessionCreateParams.FlowData[] => {
+        ? await trackerPlanChangeFlow(userProfile.stripe_customer_id, changeTo, withParam(body.returnUrl, "plan", "changed"), body.billing === "annual" || body.billing === "monthly" ? body.billing : undefined, isSaleLive() ? SALE_COUPON_ID : null).catch((e): Stripe.BillingPortal.SessionCreateParams.FlowData[] => {
             console.error("Couldn't read Duty Guard subscription:", e);
             return [];
           })

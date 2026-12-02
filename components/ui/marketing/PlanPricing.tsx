@@ -36,10 +36,9 @@ export type SalesPlan = { name: string; maxPairs: number; price: number; emails:
 const perProduct = (amount: number) => (amount < 1 ? `${Math.round(amount * 100)}¢` : `$${amount.toFixed(2)}`);
 
 // Monthly or annual, in theme colors so it sits on the page or in a dark card
-// While a sale is on (libs/black-friday.ts) the annual side carries its discount instead, unless
-// `noSale` (a paying account changing plan: the billing portal has no coupon)
-export const DarkBillingSwitch = ({ billing, onChange, noSale }: { billing: Billing; onChange: (b: Billing) => void; noSale?: boolean }) => {
-  const sale = useSaleLive() && !noSale;
+// While a sale is on (libs/black-friday.ts) the annual side carries its discount instead
+export const DarkBillingSwitch = ({ billing, onChange }: { billing: Billing; onChange: (b: Billing) => void }) => {
+  const sale = useSaleLive();
   return (
   <div className="inline-flex items-center gap-1 rounded-full bg-base-content/10 p-1" role="radiogroup" aria-label="Billing period">
     {(["monthly", "annual"] as const).map((b) => {
@@ -140,7 +139,6 @@ export const PlanCard = ({
   onChoose,
   cta,
   busy,
-  noSale,
 }: {
   product: string;
   plan: SalesPlan;
@@ -160,13 +158,11 @@ export const PlanCard = ({
   onChoose?: () => void;
   cta?: string;
   busy?: boolean;
-  // A paying account changing plan: the billing portal has no sale coupon, so no sale price
-  noSale?: boolean;
 }) => {
   const pathname = usePathname();
   const { user } = useUser();
   // A sale (libs/black-friday.ts) takes its discount off the annual price, for the first year
-  const onSale = useSaleLive() && billing === "annual" && !noSale;
+  const onSale = useSaleLive() && billing === "annual";
   const deal = saleAnnual(plan.price);
   const price = onSale ? deal.sale : monthlyRate(plan.price, billing);
   // The plan picked on a sales page, then the sign-up (the same click as a Sign Up CTA, for the funnel)
@@ -304,7 +300,6 @@ export const PlanCards = ({
   onChoose,
   cta,
   busy,
-  noSale,
 }: {
   product: string;
   plans: readonly SalesPlan[];
@@ -325,11 +320,10 @@ export const PlanCards = ({
   onChoose?: (plan: SalesPlan) => void;
   cta?: (plan: SalesPlan) => string;
   busy?: boolean;
-  noSale?: boolean;
 }) => (
   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
     {plans.map((p) => (
-      <PlanCard key={p.maxPairs} product={product} plan={p} billing={billing} features={features(p, billing)} href={href} guarantee={guarantee} note={note?.(p, billing)} lead={lead(p)} best={p.maxPairs === best} products={products} trialDays={trialDays} onChoose={onChoose && (() => onChoose(p))} cta={cta?.(p)} busy={busy} noSale={noSale} />
+      <PlanCard key={p.maxPairs} product={product} plan={p} billing={billing} features={features(p, billing)} href={href} guarantee={guarantee} note={note?.(p, billing)} lead={lead(p)} best={p.maxPairs === best} products={products} trialDays={trialDays} onChoose={onChoose && (() => onChoose(p))} cta={cta?.(p)} busy={busy} />
     ))}
   </div>
 );
