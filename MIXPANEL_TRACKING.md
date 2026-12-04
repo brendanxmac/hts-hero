@@ -311,6 +311,7 @@ Expect Sign Up CTA Clicked counts to rise from 2026-11-06. That's new coverage, 
   account). Properties: `sale` (black-friday-2026), `page` (the path), `signed_in`, `plan_kind`
   (anonymous, free, trial).
 - **Sale Popup Dismissed**: closed without its button (X, Escape, "Maybe later", the backdrop).
+- *2026-12-03: the popup was removed; the two popup events stop and Sale CTA Clicked is banner-only.*
 - **Sale CTA Clicked**: the popup's or the sale banner's "Claim 40% Off". `placement` is `popup` or
   `banner`, plus the popup's properties, and `destination`: `sale_page` (/black-friday?from=popup|banner)
   or, inside Duty Guard, `plans_dialog` (the plans open in place).

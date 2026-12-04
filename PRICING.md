@@ -13,7 +13,7 @@ pricing changes.
 
 _Last updated 2026-10-31: the offers below are what the product sells. Older history is in git._
 
-> **Black Friday sale, 2026-11-26 → 2026-12-03 11:59pm ET (decided 2026-11-26):** 40% off the first
+> **Black Friday sale, 2026-11-26 → 2026-12-03 11:59pm PT (moved from ET 2026-12-03) (decided 2026-11-26):** 40% off the first
 > year of every **annual** Duty Guard plan, Essentials and Pro, every size; it renews at the normal
 > annual price. A real time-limited discount, so the plan cards strike through the normal annual price
 > (which is really charged). The checkout adds the Stripe coupon `NEXT_PUBLIC_BLACK_FRIDAY_COUPON_ID`
