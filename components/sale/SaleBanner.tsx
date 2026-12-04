@@ -29,7 +29,7 @@ export const SaleBanner = ({ fallback = null, serverLive = false, inApp = false 
 
   const click = () =>
     trackEvent(MixpanelEvent.SALE_CTA_CLICKED, { sale: SALE.id, placement: "banner", page: pathname, signed_in: sale.signedIn, plan_kind: sale.kind, destination: sale.openPlans ? "plans_dialog" : "sale_page" });
-  const button = "inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-warning px-6 text-sm font-bold text-warning-content shadow-lg shadow-black/20 transition-transform hover:scale-[1.03]";
+  const button = "sale-glow inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-warning px-6 text-sm font-bold text-warning-content transition-transform hover:scale-[1.03]";
   const label = (
     <>
       Claim {SALE.percentOff}% Off <ArrowRightIcon className="h-4 w-4" aria-hidden />

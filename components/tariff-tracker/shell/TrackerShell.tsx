@@ -27,7 +27,6 @@ import { ListSwitcher } from "../lists/ListSwitcher";
 import { ListsDialogHost } from "../lists/ListsDialog";
 import { switchList } from "../lists/actions";
 import { SaleBanner } from "@/components/sale/SaleBanner";
-import { SalePopup } from "@/components/sale/SalePopup";
 
 // Duty Guard as an app (DESIGN_SYSTEM.md §15): a floating sidebar, dark in both modes,
 // beside the open section. Each tab's dot and count say what's waiting there (free checks left,
@@ -309,7 +308,6 @@ export const TrackerShell = ({ children }: { children: ReactNode }) => {
         <div id={FLOW_SLOT_ID} className="absolute inset-0 z-30 empty:hidden" />
       </div>
       <ListsDialogHost />
-      {buyer && <SalePopup />}
     </div>
   );
 };

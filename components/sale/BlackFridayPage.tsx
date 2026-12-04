@@ -101,7 +101,7 @@ const FAQS = [
   },
   { q: "What happens after the first year?", a: "Your plan renews at its regular annual price. You can change or cancel it anytime before then in Billing." },
   { q: "Does it work on monthly billing?", a: `No, the sale is on annual plans only. They're already ${ANNUAL_DISCOUNT * 100}% less than monthly, and the ${SALE.percentOff}% comes off on top.` },
-  { q: "When does it end?", a: `Thursday, December 3 at 11:59pm Eastern. Plans bought by then keep the ${SALE.percentOff}% for their whole first year.` },
+  { q: "When does it end?", a: `Thursday, December 3 at 11:59pm Pacific. Plans bought by then keep the ${SALE.percentOff}% for their whole first year.` },
   { q: "What's a product?", a: "One HTS code from one country of origin. Most catalogs have far fewer products than SKUs: 40 SKUs of the same screw from China is 1 product." },
   { q: "What if it isn't for me?", a: "Every plan has a 30-day money-back guarantee. Email us within 30 days of your first payment and we'll refund it in full." },
   { q: "I'm already on a plan. Can I get the sale?", a: "The sale is for new plans. Your current plan and price stay as they are; you can change it anytime in Billing." },
@@ -265,7 +265,7 @@ export const BlackFridayPage = ({ serverLive }: { serverLive: boolean }) => {
             Choose Your Plan <ArrowDownIcon className="h-5 w-5" aria-hidden />
           </button>
           <p className="m-0 flex items-center gap-1.5 text-sm text-white/60">
-            <ShieldCheckIcon className="h-4 w-4 text-success" aria-hidden /> 30-day money-back guarantee · Ends {SALE.endsLabel} at 11:59pm ET
+            <ShieldCheckIcon className="h-4 w-4 text-success" aria-hidden /> 30-day money-back guarantee · Ends {SALE.endsLabel} at 11:59pm PT
           </p>
         </div>
       </section>

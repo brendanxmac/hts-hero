@@ -325,6 +325,50 @@ layer(base);
   }
 }
 
+/* The sale banner's button (components/sale/SaleBanner.tsx): a warm glow that breathes, and a
+   light sweeping across it every few seconds */
+@keyframes sale-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(251 191 36 / 0.55), 0 0 12px 2px rgb(251 191 36 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(251 191 36 / 0), 0 0 28px 8px rgb(251 191 36 / 0.6);
+  }
+}
+@keyframes sale-sheen {
+  0%,
+  60% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+.sale-glow {
+  position: relative;
+  overflow: hidden;
+  animation: sale-glow 2s ease-in-out infinite;
+}
+.sale-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: sale-sheen 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sale-glow {
+    animation: none;
+    box-shadow: 0 0 20px 4px rgb(251 191 36 / 0.45);
+  }
+  .sale-glow::after {
+    display: none;
+  }
+}
+
 /* One question giving way to the next in the savings review: a quick fade, nothing moves */
 .tt-ob-fade {
   animation: tt-ob-fade 180ms ease-out both;
